@@ -775,6 +775,8 @@ local function languagesHint(info)
   return (info.languageMissing and "get it · " or "") .. names .. "  ›"
 end
 
+local OUTPUT_HINTS = { headphones = "in headphones", anywhere = "anywhere", off = "off" }
+
 function dictation.cardRows(info)
   local kept = info.kept or 0
   local rows = {
@@ -782,14 +784,14 @@ function dictation.cardRows(info)
     { id = "words", group = "Hearing", icon = "󰓹", label = "Your words", hint = wordsHint(info.words) },
     { id = "replacements", group = "Hearing", icon = "󰛔", label = "Replacements", hint = rulesHint(info.replacements) },
     { id = "cleanup", group = "Hearing", icon = "󰃢", label = "Drop ums and uhs", hint = onOff(info.cleanup) },
-    { id = "sounds", group = "Feedback", icon = "󰕾", label = "Sounds", hint = onOff(info.sounds) },
+    { id = "sounds", group = "Feedback", icon = "󰕾", label = "Start/stop sounds", hint = onOff(info.sounds) },
     { id = "dictations", group = "Feedback", icon = "󰆒", label = "Dictations", hint = kept > 0 and ("the last " .. kept .. "  ›") or "none yet" },
   }
   if info.talkBackVoice then
     rows[#rows + 1] = { id = "talkBackVoice", group = "Talk-back", icon = "󰗋", label = "Voice",
       hint = (info.talkBackMissing and "get it · " or "") .. "‹  " .. info.talkBackVoice .. "  ›" }
     rows[#rows + 1] = { id = "talkBackOutput", group = "Talk-back", icon = "󰋋", label = "Speaks",
-      hint = "‹  " .. (info.talkBackOutput == "anywhere" and "anywhere" or "in headphones") .. "  ›" }
+      hint = "‹  " .. (OUTPUT_HINTS[info.talkBackOutput] or OUTPUT_HINTS.headphones) .. "  ›" }
   end
   rows[#rows + 1] = { id = "permissions", group = "Needs", icon = "󰍬", label = "Microphone", hint = MICROPHONE[info.microphone] or MICROPHONE.undetermined }
   return rows

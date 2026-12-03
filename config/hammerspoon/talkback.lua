@@ -77,9 +77,10 @@ end
 
 -- Whether a finish is spoken: c { flag, quiet (meeting mode holds notices), headphones,
 -- output (the setting), recording (you're dictating), tty, viewedTty }. Only into headphones
--- unless the output setting is anywhere, never over your own voice, and not for the terminal
--- you're looking at.
+-- unless the output setting is anywhere, never when it is off, never over your own voice, and
+-- not for the terminal you're looking at.
 function talkback.due(c)
+  if c.output == "off" then return false end
   local heard = c.headphones == true or c.output == "anywhere"
   return c.flag == true and not c.quiet and heard and not c.recording and c.tty ~= c.viewedTty
 end
@@ -105,9 +106,24 @@ function talkback.voiceSetting(text)
   return NAMES[value] and value or "apple"
 end
 
--- The output setting: headphones, or anywhere to speak on speakers too.
+local OUTPUTS = { "headphones", "anywhere", "off" }
+
+-- The output setting: headphones, anywhere to speak on speakers too, or off to stay silent;
+-- headphones when unset or unknown.
 function talkback.outputSetting(text)
-  return settingOf(text, "talk-back output") == "anywhere" and "anywhere" or "headphones"
+  local value = settingOf(text, "talk-back output")
+  for _, output in ipairs(OUTPUTS) do
+    if output == value then return value end
+  end
+  return "headphones"
+end
+
+-- The output after current, for the card.
+function talkback.nextOutput(current)
+  for index, output in ipairs(OUTPUTS) do
+    if output == current then return OUTPUTS[index % #OUTPUTS + 1] end
+  end
+  return OUTPUTS[1]
 end
 
 -- The voice after current, for the card.

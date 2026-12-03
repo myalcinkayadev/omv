@@ -792,9 +792,11 @@ local function nextTalkBackVoice()
   return showCard(ROWS.talkBackVoice)
 end
 
-local function toggleTalkBackOutput()
-  local anywhere = talkback.outputSetting(settings()) == "anywhere"
-  save(dictation.setting(settings(), "talk-back output", anywhere and "headphones" or "anywhere"))
+-- The next place talk-back speaks; off also silences a line already speaking.
+local function nextTalkBackOutput()
+  local output = talkback.nextOutput(talkback.outputSetting(settings()))
+  save(dictation.setting(settings(), "talk-back output", output))
+  if output == "off" then talkBack.stop() end
   return showCard(ROWS.talkBackOutput)
 end
 
@@ -843,7 +845,7 @@ function showCard(selected)
       if id:match(":sounds$") then return toggle("sounds", dictation.sounds(settings()), ROWS.sounds) end
       if id:match(":cleanup$") then return toggle("cleanup", dictation.cleanupOn(settings()), ROWS.cleanup) end
       if id:match(":talkBackVoice$") then return nextTalkBackVoice() end
-      if id:match(":talkBackOutput$") then return toggleTalkBackOutput() end
+      if id:match(":talkBackOutput$") then return nextTalkBackOutput() end
       if id == "1:languages" then return showLanguageScreen(1) end
       return
     end
@@ -852,7 +854,7 @@ function showCard(selected)
     if id == "sounds" then return toggle("sounds", dictation.sounds(settings()), ROWS.sounds) end
     if id == "cleanup" then return toggle("cleanup", dictation.cleanupOn(settings()), ROWS.cleanup) end
     if id == "talkBackVoice" then return nextTalkBackVoice() end
-    if id == "talkBackOutput" then return toggleTalkBackOutput() end
+    if id == "talkBackOutput" then return nextTalkBackOutput() end
     if id == "dictations" then return feature.recent[1] and showHistory() or nil end
     if id == "permissions" and lists.microphone == "granted" then return end
     shell.close()

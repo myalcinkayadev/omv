@@ -75,5 +75,11 @@ check.that("should give headphones when the output line is missing", talkback.ou
 check.that("should give headphones when the output value is unknown", talkback.outputSetting("talk-back output = moon\n") == "headphones")
 check.that("should be due on speakers when output is anywhere", talkback.due(all({ headphones = false, output = "anywhere" })) == true)
 check.that("should not be due on speakers when output is headphones", talkback.due(all({ headphones = false, output = "headphones" })) == false)
+check.that("should read off when the output line says it", talkback.outputSetting("talk-back output = off\n") == "off")
+check.that("should not be due in headphones when output is off", talkback.due(all({ output = "off" })) == false)
+check.that("should not be due on speakers when output is off", talkback.due(all({ headphones = false, output = "off" })) == false)
+check.that("should step output from headphones to anywhere", talkback.nextOutput("headphones") == "anywhere")
+check.that("should step output from anywhere to off", talkback.nextOutput("anywhere") == "off")
+check.that("should step output from off back to headphones", talkback.nextOutput("off") == "headphones")
 
 check.finish()

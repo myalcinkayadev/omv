@@ -1,6 +1,6 @@
 -- Talk-back: when a Claude session finishes, the start of its last message is spoken, with a
 -- pill showing it as it's spoken. Only into headphones unless ~/.config/omv/dictation says
--- talk-back output = anywhere; never during a meeting or while you dictate, and not for the
+-- talk-back output = anywhere, and never when it says off; never during a meeting or while you dictate, and not for the
 -- terminal you're looking at. A press of Right Option or Right Command stops it, so you can
 -- answer at once. Off unless turned on with omv flags talk-back on; claude-waiting.sh keeps the
 -- message only while the flag is on.

@@ -449,6 +449,10 @@ check.that("should list Talk-back speaks with in headphones by default", (functi
   end
   return false
 end)())
+check.that("should list Talk-back speaks as off when output is off",
+  find(dictation.cardRows({ language = "English", talkBackVoice = "Apple", talkBackOutput = "off" }), "talkBackOutput").hint == "‹  off  ›")
+check.that("should label the sounds row as start and stop sounds",
+  find(dictation.cardRows({ language = "English" }), "sounds").label == "Start/stop sounds")
 
 -- Hands-free keys: Enter types, Space pauses and resumes, Shift+Enter copies.
 local LOCK = { { "option-down", 0 }, { "option-up", 0.1 }, { "option-down", 0.3 }, { "option-up", 0.35 } }
