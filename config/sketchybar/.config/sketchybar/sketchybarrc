@@ -232,6 +232,14 @@ if omv_flag_on capture; then
       label.color=$WHITE label.padding_left=3 click_script="$CONFIG_DIR/hs.sh 'omvStopRecording()'"
 fi
 
+if omv_flag_on recording; then
+  # While a recording workflow is on: the take being recorded, or the kept takes. Hammerspoon
+  # sets it; clicking it starts a take, or keeps the one recording.
+  sketchybar --add item take right \
+    --set take drawing=off icon=● icon.padding_right=3 label.color=$WHITE label.padding_left=3 \
+      click_script="$CONFIG_DIR/hs.sh 'omvRecord({\"keep\"})'"
+fi
+
 if omv_flag_on claude; then
   # A white pill while a Claude Code session waits for you, set by the claude_waiting_change
   # event from claude-waiting.sh. Every 30 seconds it drops sessions whose Claude has ended.

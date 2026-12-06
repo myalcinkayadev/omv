@@ -5,13 +5,11 @@
 
 local shell = require("shell")
 local meeting = require("meeting")
-local focus = require("focus")
+local desk = require("features.desk")
 local quiet = require("quiet")
 
 local feature = {}
 
-local DB = shell.HOME .. "/Library/DoNotDisturb/DB"
-local SHORTCUTS = "/usr/bin/shortcuts"
 local CHECK_SECONDS = 30
 -- How long a manual start lasts when no meeting runs.
 local MANUAL_SECONDS = 60 * 60
@@ -25,77 +23,6 @@ local endTimer = nil
 -- Meetings that started meeting mode, or that you left early, so they don't start it again.
 local handled = {}
 
-local function readJson(path)
-  local text = shell.readText(path)
-  if not text then return nil end
-  local ok, data = pcall(hs.json.decode, text)
-  return ok and data or nil
-end
-
-local function focusOn()
-  return focus.activeMode(readJson(DB .. "/Assertions.json")) ~= nil
-end
-
--- Runs the user's "omv Do Not Disturb" shortcut, when there is one; without it the Focus is
--- left alone.
-local function toggleFocus()
-  hs.task.new(SHORTCUTS, function(_, list)
-    if focus.hasShortcut(list) then hs.task.new(SHORTCUTS, nil, { "run", focus.SHORTCUT }):start() end
-  end, { "list" }):start()
-end
-
--- A player busy or starting takes seconds to answer, so each is asked in the background and
--- given this long.
-local PLAYER_SECONDS = 3
-
--- Hands done the player's state. Only a player that is running is asked, so none is ever
--- launched.
-local function playerState(player, done)
-  if not hs.application.get(player) then return done(nil) end
-  shell.osascript('tell application "' .. player .. '" to return player state as string', "AppleScript", PLAYER_SECONDS, function(state)
-    done(state and state:gsub("%s+$", "") or nil)
-  end)
-end
-
--- Hands done the players in state, asking one after the other.
-local function playersIn(state, done, found, index)
-  found, index = found or {}, index or 1
-  local player = meeting.PLAYERS[index]
-  if not player then return done(found) end
-  playerState(player, function(answer)
-    if answer == state then found[#found + 1] = player end
-    playersIn(state, done, found, index + 1)
-  end)
-end
-
-local function tellPlayers(players, command)
-  for _, player in ipairs(players) do
-    shell.osascript('tell application "' .. player .. '" to ' .. command, "AppleScript", PLAYER_SECONDS, function() end)
-  end
-end
-
--- Hands done the apps on the chat and music workspaces that aren't hidden.
-local function shownApps(done)
-  shell.execute(shell.AEROSPACE .. " list-windows --workspace " .. table.concat(meeting.HIDDEN_WORKSPACES, " ")
-    .. " --format '%{app-bundle-id}'", function(output)
-    local shown = {}
-    for _, bundle in ipairs(meeting.apps(output)) do
-      local app = hs.application.get(bundle)
-      if app and not app:isHidden() then shown[#shown + 1] = bundle end
-    end
-    done(shown)
-  end)
-end
-
-local function setApps(bundles, hidden)
-  for _, bundle in ipairs(bundles) do
-    local app = hs.application.get(bundle)
-    if app then
-      if hidden then app:hide() else app:unhide() end
-    end
-  end
-end
-
 function feature.isOn()
   return record ~= nil
 end
@@ -108,11 +35,11 @@ function feature.stop()
   if endTimer then endTimer:stop() end
   endTimer = nil
   shell.alert("Meeting mode off", 1.2)
-  playersIn("paused", function(paused)
-    local left = meeting.leave(entered, { focusOn = focusOn(), paused = paused })
-    if left.focus then toggleFocus() end
-    tellPlayers(left.resume, "play")
-    setApps(left.unhide, false)
+  desk.playersIn("paused", function(paused)
+    local left = meeting.leave(entered, { focusOn = desk.focusOn(), paused = paused })
+    if left.focus then desk.toggleFocus() end
+    desk.tellPlayers(left.resume, "play")
+    desk.setApps(left.unhide, false)
   end)
 end
 
@@ -122,14 +49,14 @@ local function start(finish, event)
   if record or starting then return end
   starting = true
   shell.alert("Meeting mode on", 1.2)
-  playersIn("playing", function(playing)
-    shownApps(function(shown)
+  desk.playersIn("playing", function(playing)
+    desk.shownApps(meeting.HIDDEN_WORKSPACES, nil, function(shown)
       starting = false
-      record = meeting.enter({ focusOn = focusOn(), playing = playing, shown = shown })
+      record = meeting.enter({ focusOn = desk.focusOn(), playing = playing, shown = shown })
       quiet.active = true
-      if record.focus then toggleFocus() end
-      tellPlayers(record.paused, "pause")
-      setApps(record.hidden, true)
+      if record.focus then desk.toggleFocus() end
+      desk.tellPlayers(record.paused, "pause")
+      desk.setApps(record.hidden, true)
       endTimer = hs.timer.doAfter(math.max(1, finish - os.time()), feature.stop)
     end)
   end)

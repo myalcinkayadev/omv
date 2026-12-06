@@ -12,6 +12,10 @@
 #   omv theme [<name>]                    list themes, or switch to one
 #   omv displays                          the display names a display profile's when can use
 #   omv voice install|remove              get or remove talk-back's Kokoro voice (~1.5 GB)
+#   omv record [<workflow> [lesson]|keep|retake|mark|stop|next|previous|scene N]
+#                                         recording workflows (needs omv flags recording on)
+#   omv record join|captions <folder>     join a lesson's kept takes, or caption them, now
+#   omv record setup                      set OBS up for omv's workflows
 #   omv version                           the commit omv is at
 
 # -E lets the ERR trap that offers undo reach into functions.
@@ -50,7 +54,7 @@ readonly HS_SECONDS=${OMV_HS_SECONDS:-5}
 
 usage() {
   sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
-  echo "usage: omv <install|update|doctor|uninstall|setup|reload|flags|theme|displays|voice|version>" >&2
+  echo "usage: omv <install|update|doctor|uninstall|setup|reload|flags|theme|record|displays|voice|version>" >&2
   exit 2
 }
 
@@ -328,6 +332,37 @@ theme() {
   echo "theme: $1"
 }
 
+# $1 as a Lua string literal, for words passed to Hammerspoon.
+lua_string() {
+  local text=$1
+  text=${text//\\/\\\\}
+  text=${text//\"/\\\"}
+  text=${text//$'\n'/ }
+  printf '"%s"' "$text"
+}
+
+record() {
+  omv_flag_on recording || die "recording is off; omv flags recording on turns it on"
+  case ${1:-} in
+    join | captions | chapters | normalize)
+      [ "$#" -eq 2 ] && [ -d "$2" ] || die "usage: omv record $1 <lesson folder>"
+      OMV_STEPS=$1 "$REPO_DIR/config/hammerspoon/record-after.sh" "$2"
+      return ;;
+    setup)
+      [ "$#" -eq 1 ] || usage
+      # OBS records the camera workflows; ffmpeg joins and captions takes.
+      brew list --cask obs >/dev/null 2>&1 || [ -d /Applications/OBS.app ] || brew install --cask obs
+      command -v ffmpeg >/dev/null 2>&1 || brew install ffmpeg
+      hs_call -t 5 -c 'omvRecord({"setup"})' >/dev/null || die "Hammerspoon didn't answer; is it running?"
+      echo "OBS opens and omv makes its scenes; a notice says when it's done."
+      echo "Then allow OBS Screen Recording, Camera and Microphone in System Settings when macOS asks."
+      return ;;
+  esac
+  local words="" word
+  for word in "$@"; do words+="$(lua_string "$word"),"; done
+  hs_call -t 5 -c "omvRecord({${words}})" >/dev/null || die "Hammerspoon didn't answer; is it running?"
+}
+
 command=${1:-}
 [ -n "$command" ] || usage
 shift
@@ -360,6 +395,7 @@ case $command in
   setup) [ "$#" -eq 0 ] || usage; open_setup_app || exit 1 ;;
   flags) flags "$@" ;;
   theme) theme "$@" ;;
+  record) record "$@" ;;
   displays)
     [ "$#" -eq 0 ] || usage
     (cd "$REPO_DIR/config/hammerspoon" && luajit workspaces.lua names "$HOME/.local/state/omv/displays-seen")

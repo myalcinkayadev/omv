@@ -91,6 +91,8 @@ local airDrop = feature("airdrop", "features.share")
 local translateSelection = feature("translate", "features.translate")
 feature("stalls", "features.stalls")
 local dictationKey = feature("dictation", "features.dictation")
+local recordingMode = feature("recording", "features.recording")
+if recordingMode then recordingMode.notes = feature("recording", "features.recnotes") end
 if dictationKey and sendToAgent and enabled["voice-agents"] then
   dictationKey.agents({ rows = waitingClaude.rows, deliver = sendToAgent.deliver, spoke = talkBack and talkBack.spoke })
   dictationKey.commands({ context = windowList.context, run = windowList.run })
@@ -162,6 +164,11 @@ if dictationKey then
   keys.launchers[#keys.launchers + 1] = { label = "Right Option", description = "Dictate: hold to talk, tap twice for hands-free",
     group = "Tools", run = dictationKey.open, runs = true }
   keys.launchers[#keys.launchers + 1] = { description = "Paste last dictation", group = "Tools", run = dictationKey.pasteLast, runs = true }
+end
+if recordingMode then
+  -- No key until a workflow is on: it's run from the palette, the key list or omv record.
+  keys.launchers[#keys.launchers + 1] = { description = "Record: pick a workflow and a lesson",
+    group = "Tools", run = recordingMode.open, runs = true }
 end
 if meetingMode then
   -- No key: it's run from the palette or the key list.
@@ -276,6 +283,10 @@ if calendarCard then
   omvJoinMeeting = later(calendarCard.join)
 end
 if meetingMode then omvToggleMeetingMode = later(meetingMode.toggle) end
+-- omv record's words, such as { "code", "03 Caching" } or { "retake" }.
+if recordingMode then
+  omvRecord = function(words) hs.timer.doAfter(0, function() recordingMode.command(words) end) end
+end
 if pullRequests then omvTogglePrs = later(pullRequests.toggle) end
 if checks then
   omvToggleCi = later(checks.toggle)

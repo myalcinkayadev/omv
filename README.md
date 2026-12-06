@@ -779,6 +779,7 @@ That writes `weather=off` to `~/.config/omv/flags`, then reloads Hammerspoon and
 | `drop-down-terminal` | Ghostty's quick terminal (Option+\`) |
 | `long-command-notices` | Ghostty's notice when a long command finishes |
 | `meeting-mode` | **off unless turned on:** Do Not Disturb, paused music, held-back agent notices and hidden chat and music apps while a meeting runs; see [Meeting mode](#meeting-mode) |
+| `recording` | **off unless turned on:** recording workflows for courses: takes, one-key retakes, notes under the camera, OBS, and joining and captioning takes; see [Recording workflows](#recording-workflows) |
 | `file-search` | **off unless turned on:** recent files in the palette; see [Palette](#palette) |
 | `brew-outdated` | **off unless turned on:** the count of outdated Homebrew packages in the bar, and `brew upgrade` on a click; see [Smaller tools](#smaller-tools) |
 | `browser-tabs` | **off unless turned on:** the browser's open tabs in the palette; see [Palette](#palette) |

@@ -1,0 +1,151 @@
+-- Behavior of recording workflows: reading ~/.config/omv/recording, merging workflows, takes,
+-- and the text of chapters, captions and the list of takes to join.
+-- Run through recording_test.sh with luajit.
+
+local check = dofile(arg[1] .. "/tests/check.lua")
+local recording = require("recording")
+
+-- Reading the file
+local empty = recording.parse(nil)
+check.that("should have no problems without a file", #empty.problems == 0)
+check.that("should list omv's own workflows without a file", #recording.names(empty) == #recording.BUILTIN_ORDER)
+
+local list = recording.parse([[
+# my course
+folder = ~/Course/{lesson}
+countdown = 5
+
+[workflow code]
+font size = 24
+hide = Slack, Messages
+
+[workflow demo]   # my own
+like = code
+scene 2 = Face
+after = join, captions, run
+run = ~/bin/upload.sh
+
+[keys]
+retake = ctrl-alt-z
+after keep = ~/bin/sync.sh
+
+[voice]
+engine = elevenlabs
+languages = tr-TR, en-US
+]])
+check.that("should read a file without problems", #list.problems == 0)
+check.that("should add a new workflow after omv's", recording.names(list)[#recording.names(list)] == "demo")
+check.that("should change a key", list.keys.retake == "ctrl-alt-z")
+check.that("should keep the other keys", list.keys.keep == recording.KEYS.keep)
+check.that("should read the step after keeping a take", list.afterKeep == "~/bin/sync.sh")
+check.that("should read the voice engine", list.voice.engine == "elevenlabs")
+check.that("should read the languages in order", list.voice.languages[1] == "tr-TR" and list.voice.languages[2] == "en-US")
+
+local code = recording.resolve(list, "code")
+check.that("should keep omv's settings for a workflow the file changes", code.recorder == "obs" and code.scene == "Screen + camera")
+check.that("should take the file's setting over omv's", code.fontSize == 24)
+check.that("should take the file's top lines for every workflow", code.countdown == 5 and code.folder == "~/Course/{lesson}")
+check.that("should read a list of apps", code.hide[1] == "Slack" and code.hide[2] == "Messages")
+
+local demo = recording.resolve(list, "demo")
+check.that("should start a workflow from the one it is like", demo.fontSize == 24 and demo.recorder == "obs")
+check.that("should add its own settings to the one it is like", demo.scenes[2] == "Face" and demo.run == "~/bin/upload.sh")
+check.that("should read after steps", demo.after[3] == "run")
+check.that("should name the resolved workflow", demo.name == "demo")
+check.that("should not change omv's own workflow when resolving", recording.BUILTIN.code.fontSize == 22)
+
+local quick = recording.resolve(empty, "quick")
+check.that("should resolve omv's own workflow without a file", quick.recorder == "mac" and quick.takes == "off")
+local live = recording.resolve(empty, "live")
+check.that("should have no takes for a recorder that doesn't record", live.takes == "off")
+
+local missing, reason = recording.resolve(empty, "nope")
+check.that("should refuse an unknown workflow", missing == nil and reason == "no workflow named nope")
+local loop = recording.parse("[workflow a]\nlike = b\n[workflow b]\nlike = a\n")
+local looped, loopReason = recording.resolve(loop, "a")
+check.that("should refuse a workflow like itself", looped == nil and loopReason:find("like itself") ~= nil)
+local dangling = recording.parse("[workflow a]\nlike = gone\n")
+local _, danglingReason = recording.resolve(dangling, "a")
+check.that("should name the missing workflow it is like", danglingReason == "workflow a is like gone, which doesn't exist")
+
+local function problemFor(text)
+  return recording.parse(text).problems[1]
+end
+check.that("should name the line of an unknown setting", problemFor("[workflow a]\n\ncolour = red\n") == "line 3: unknown setting colour")
+check.that("should refuse an unknown recorder", problemFor("recorder = vlc\n"):find("recorder is obs") ~= nil)
+check.that("should refuse an unknown aspect", problemFor("aspect = 2:1\n"):find("aspect is") ~= nil)
+check.that("should refuse a countdown over 10", problemFor("countdown = 30\n"):find("countdown") ~= nil)
+check.that("should refuse an unknown after step", problemFor("after = join, upload\n"):find("not upload") ~= nil)
+check.that("should refuse an unknown section", problemFor("[profile x]\n"):find("unknown section") ~= nil)
+check.that("should refuse a workflow named twice", problemFor("[workflow a]\n[workflow a]\n") == "line 2: workflow a is already on line 1")
+check.that("should refuse a key it can't read", problemFor("[keys]\nkeep = hyper-x\n"):find("isn't a key") ~= nil)
+check.that("should refuse an unknown action", problemFor("[keys]\njump = ctrl-alt-j\n") == "line 2: no action named jump")
+check.that("should refuse a line without =", problemFor("[workflow a]\nfit\n") == "line 2: expected name = value")
+check.that("should refuse an unknown voice engine", problemFor("[voice]\nengine = siri\n"):find("engine is") ~= nil)
+check.that("should keep a # inside a value's path", recording.parse("folder = ~/a#b\n").top.folder == "~/a#b")
+check.that("should turn notes off", recording.resolve(recording.parse("[workflow code]\nnotes = off\n"), "code").notes == false)
+check.that("should read music leave as not pausing", recording.parse("music = leave\n").top.music == false)
+
+-- Keys
+local key = recording.parseKey("ctrl-alt-x")
+check.that("should read a key's modifiers", key.mods[1] == "ctrl" and key.mods[2] == "alt" and key.key == "x")
+check.that("should read a key without modifiers", recording.parseKey("pagedown").key == "pagedown")
+check.that("should refuse an unknown modifier", recording.parseKey("hyper-x") == nil)
+check.that("should label a key for the key list", recording.keyLabel("ctrl-alt-x") == "Ctrl+Option+X")
+check.that("should label a named key", recording.keyLabel("pagedown") == "Pagedown")
+
+-- Takes
+check.that("should fill the lesson and ~ into the folder",
+  recording.folder({ folder = "~/Course/{lesson}", name = "code" }, "03 Caching", "/Users/me", 0) == "/Users/me/Course/03 Caching")
+check.that("should fill the workflow into the folder",
+  recording.folder({ folder = "/v/{workflow}/", name = "code" }, "x", "/h", 0) == "/v/code")
+check.that("should keep a slash in a lesson's name out of the path", recording.safeName("a/b") == "a-b")
+check.that("should name a lesson without a name", recording.safeName("  ") == "Lesson")
+check.that("should name takes with two digits", recording.takeName(3) == "take-03")
+check.that("should start at take 1 in an empty folder", recording.nextTake({}) == 1)
+check.that("should continue after the highest take, scrapped ones included",
+  recording.nextTake({ "take-01.mov", "take-04.mp4", "notes.md", "take-02.mov" }) == 5)
+local kept = recording.keptTakes({ "take-10.mov", "take-02.mov", "take-02.marks", "joined.mov", "take-01.mp4" })
+check.that("should list kept takes in number order", #kept == 3 and kept[1] == "take-01.mp4" and kept[3] == "take-10.mov")
+
+-- Text
+check.that("should write chapter times under an hour as mm:ss", recording.clock(75) == "01:15")
+check.that("should write chapter times over an hour as hh:mm:ss", recording.clock(3725) == "01:02:05")
+check.that("should write SRT times", recording.srtTime(62.345) == "00:01:02,345")
+local chapters = recording.chapters({
+  { duration = 60, title = "Intro" },
+  { duration = 120, marks = { { at = 30, title = "Caching" } } },
+})
+check.that("should start chapters at 00:00 and add each take's length", chapters == "00:00 Intro\n01:00 Part 2\n01:30 Caching\n")
+local srt = recording.srt({
+  { start = 0, finish = 2.5, text = "Hello" },
+  { start = 3, finish = 6, text = "   " },
+  { start = 6, finish = 9, text = "a cache keeps the answers to questions you asked before close at hand" },
+})
+check.that("should number SRT cues and skip empty ones", srt:find("^1\n00:00:00,000 %-%-> 00:00:02,500\nHello\n\n2\n") ~= nil)
+check.that("should wrap a long caption line", srt:find("before\nclose") ~= nil or srt:find("\n[^\n]+\n[^\n]+\n$") ~= nil)
+check.that("should quote takes for ffmpeg", recording.concatList({ "/a/take-01.mov", "/a/it's.mov" }) == "file '/a/take-01.mov'\nfile '/a/it'\\''s.mov'\n")
+local marks = recording.parseMarks(recording.marksText({ { at = 1.5, kind = "mark", title = "Caching" }, { at = 9, kind = "retake" } }))
+check.that("should read back the marks it writes", #marks == 2 and marks[1].title == "Caching" and marks[2].kind == "retake" and marks[2].at == 9)
+
+-- Stage
+local fitted = recording.fitFrame({ x = 0, y = 38, w = 1512, h = 944 }, "16:9")
+check.that("should fit 16:9 in a laptop screen below the notch", fitted.w == 1512 and fitted.h == 850 and fitted.y == 38 + 47)
+local tall = recording.fitFrame({ x = 0, y = 0, w = 1000, h = 1000 }, "9:16")
+check.that("should fit a tall aspect by height", tall.h == 1000 and tall.w == 562)
+check.that("should keep the frame for any aspect", recording.fitFrame({ x = 1, y = 2, w = 3, h = 4 }, "any").w == 3)
+
+-- Commands
+local names = recording.names(empty)
+check.that("should read a workflow and lesson", recording.command({ "code", "03", "Caching" }, names).lesson == "03 Caching")
+check.that("should read an action", recording.command({ "retake" }, names).action == "retake")
+check.that("should read a scene", recording.command({ "scene", "2" }, names).scene == 2)
+check.that("should toggle without words", recording.command({}, names).action == "toggle")
+check.that("should refuse an unknown word", select(2, recording.command({ "dance" }, names)) == "no workflow or action named dance")
+
+-- Bar
+check.that("should show nothing while off", recording.barText(nil) == nil)
+check.that("should show the take while recording", recording.barText({ workflow = "code", phase = "recording", take = 3 }) == "● take 3")
+check.that("should show kept takes between takes", recording.barText({ workflow = "code", phase = "idle", take = 4, kept = 2 }) == "code · 2 kept")
+
+check.finish()

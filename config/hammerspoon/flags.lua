@@ -53,6 +53,7 @@ flags.DEFAULTS = {
   ["long-command-notices"] = true, -- Ghostty's notice when a long command finishes
   -- Off unless turned on.
   ["meeting-mode"] = false, -- Do Not Disturb, paused music and hidden chat apps while a meeting runs
+  ["recording"] = false, -- recording workflows: takes, retakes, notes and after steps (omv record)
   ["file-search"] = false, -- the palette also lists recent files matching what's typed (mdfind)
   ["browser-tabs"] = false, -- the palette also lists the browser's open tabs (AppleScript)
   ["stalls"] = false, -- logs each time Hammerspoon stalls to ~/.local/state/omv/stalls.log

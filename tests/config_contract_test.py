@@ -55,6 +55,7 @@ FEATURE_FLAGS = {
     "agents": "claude", "waiting": "claude", "sendto": "send-to-agent", "digest": "away-digest", "prs": "github-prs", "ci": "github-ci", "devlayout": "dev-layout", "stalls": "stalls", "dictation": "dictation", "talkback": "talk-back", "windowsize": "window-sizing",
     "inputsource": "input-source",
     "inuse": "in-use",
+    "recording": "recording", "recnotes": "recording",
 }
 
 # Each bar item a flag hides; the workspaces, mode, clock and bar_fit are the desktop's own.
