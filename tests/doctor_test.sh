@@ -412,6 +412,20 @@ passes_good_workspaces_file() {
   expect_report '✓ ~/.config/omv/workspaces'
 }
 
+reports_broken_recording_file() {
+  complete_setup
+  mkdir -p "$HOME_DIR/.config/omv"
+  printf '[workflow code]\nrecorder = vlc\n' > "$HOME_DIR/.config/omv/recording"
+  expect_report '✗ ~/.config/omv/recording line 2: recorder is obs, mac, app or none — fix: edit it'
+}
+
+passes_good_recording_file() {
+  complete_setup
+  mkdir -p "$HOME_DIR/.config/omv"
+  printf 'countdown = 5\n[workflow code]\nfont size = 24\n' > "$HOME_DIR/.config/omv/recording"
+  expect_report '✓ ~/.config/omv/recording'
+}
+
 skips_missing_workspaces_file() {
   complete_setup
   expect_no_report 'omv/workspaces'
@@ -804,6 +818,8 @@ run_case 'should say nothing about Kokoro when it is installed' passes_installed
 run_case "should say nothing about Kokoro when talk-back's voice is Apple's" skips_kokoro_with_apple_voice
 run_case 'should report a broken line in the workspaces file' reports_broken_workspaces_file
 run_case 'should pass a workspaces file it can read' passes_good_workspaces_file
+run_case 'should report a broken line in the recording file' reports_broken_recording_file
+run_case 'should pass a recording file it can read' passes_good_recording_file
 run_case 'should say nothing about workspaces without the file' skips_missing_workspaces_file
 run_case "should report Hammerspoon not loading omv's config" reports_hammerspoon_config
 run_case "should accept Hammerspoon loading omv's config" accepts_hammerspoon_config

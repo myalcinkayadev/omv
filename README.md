@@ -59,6 +59,7 @@ Before you trust it:
 - [**Weather**](#weather): the temperature in the bar, and a three-day forecast for wherever the Mac is.
 - [**Your own workspaces**](#your-own-workspaces): which workspaces there are, the screens each goes on, the apps that live there and each screen's gaps, in one file, applied as displays come and go.
 - [**Dictation**](#dictation): hold Right Option to talk and release to type it, in any app, heard on the Mac.
+- [**Recording workflows**](#recording-workflows): record a course in takes, with one key to scrap and redo one, notes under the camera, OBS scenes, and takes joined, chaptered and captioned when you stop; fix a line by typing it, in your cloned voice.
 - [**Meeting mode**](#meeting-mode): Do Not Disturb, paused music and hidden chat apps while a meeting runs, all back as they were when it ends.
 - [**Calendar and today's events**](#calendar-and-todays-events): click the clock for the month and today's Calendar.app events.
 - [**Reminders and Pomodoro**](#reminders-and-pomodoro): `25m check deploy`, or `pomo` for focus blocks with break cards and a long break after every fourth.
@@ -470,6 +471,100 @@ Option+W opens a card for the focused window: **Keep Zed on workspace 1** puts t
 <img src="docs/window-card.png" alt="The window card for Zed on workspace 1: Kept on workspace 1, Move to workspace, Move to a new workspace 5 on DELL, Open Zed when 1 is empty, Forget Zed's place, so it opens where you are" width="720">
 
 Display profiles, in `~/.config/omv/profiles` or `displays`, are no longer read; `omv doctor` names a file left from them. Their workspaces, apps and gaps go in `[workspace]` and `[screen]`.
+
+## Recording workflows
+
+Off unless turned on, with `omv flags recording on`. For recording a course, a demo or a talk: pick a workflow and a lesson, and omv quiets the desk, sets the stage, and binds keys that start, keep and scrap takes. Each take is a file of its own, so a mistake costs one key and that take, not the lesson. When you stop, the kept takes are joined, chaptered and captioned on the Mac.
+
+**Starting.** Option+Space, then **Record**, lists the workflows; pick one and type the lesson's name, which names its folder. From a terminal, `omv record code "03 Caching"` does the same. While a workflow is on:
+
+| Key | Does |
+|---|---|
+| Ctrl+Option+R | Start a take after a countdown, shown on the notes' screen; pressed again, keep it |
+| Ctrl+Option+X | Retake: stop, move the take to `scrapped/`, take the notes back to where it began, and start again |
+| Ctrl+Option+M | Mark a chapter, named after the notes' heading |
+| Ctrl+Option+N / P | The next or previous line of the notes |
+| Ctrl+Option+1–4 | OBS scene 1 to 4 of the workflow |
+| Ctrl+Option+F | Fit the focused window to the stage's frame, such as 16:9 below the notch |
+| Ctrl+Option+Q | Stop: keep a take still recording, put the desk back, run the after steps |
+
+The keys exist only while a workflow is on, and `[keys]` changes any of them; a presentation clicker's Page Down can move the notes. The bar shows `● take 3` while recording, and a click on it starts or keeps a take. `omv record keep`, `retake`, `mark`, `scene 2` and `stop`, or a `hammerspoon://omv-record?do=retake` link from a Stream Deck, Raycast or Shortcuts, do the same as the keys.
+
+**omv's workflows.** Each is a set of parts, every one optional: the desk (Do Not Disturb, paused music, hidden apps, held agent notices, the bar hidden), the stage (the screen recorded and its shape), the recorder, takes, notes, voice and the after steps.
+
+| Workflow | For | Records with |
+|---|---|---|
+| `lecture` | Slides with your face in a corner; notes in the slides app's presenter view | OBS, scene Slides + camera |
+| `code` | Live coding and demos, Ghostty at font size 22 | OBS, scene Screen + camera |
+| `talking-head` | Intros and summaries, notes under the camera | OBS, scene Camera |
+| `whiteboard` | Drawing diagrams, in Excalidraw or on an iPad through Sidecar | OBS, scene Screen |
+| `slides-app` | PowerPoint or Keynote recording themselves; omv sets the desk only | the app |
+| `quick` | One take, saved to the Desktop | macOS's screencapture, with the mic |
+| `live` | Teaching live on a call: the desk and the notes, nothing recorded | — |
+| `voice-sample` | Reading omv's script aloud, to clone your voice from | macOS's screencapture |
+
+**Your own workflows,** in `~/.config/omv/recording`. **Edit workflows…** in the Record card writes a commented one to start from. Lines above any section apply to every workflow; a `[workflow NAME]` section with one of omv's names changes that workflow, and a new name adds one, starting from another with `like =`.
+
+```ini
+folder    = ~/Course/{lesson}       # where takes go; {lesson}, {workflow} and {date}
+camera on = DELL                    # the screen your camera sits on: notes and countdowns go there
+countdown = 3
+
+[workflow code]
+stage     = laptop                  # laptop, main, screen 2, or part of a display's name
+aspect    = 16:9                    # 16:9, 16:10, 4:3, 9:16, 1:1 or any
+font size = 22
+hide      = Slack, Mail             # besides the apps on workspaces 5 and 6
+after     = join, captions, chapters
+
+[workflow demo]
+like      = code
+scene 1   = Screen
+scene 2   = Camera
+notes     = ~/Course/notes/{lesson}.md
+notes on  = DELL
+after     = join, captions, run
+run       = ~/bin/upload.sh         # given the lesson folder and the joined video
+
+[keys]
+next   = pagedown                   # a clicker, while omv's notes show
+after keep = ~/bin/backup.sh        # run with each kept take
+
+[voice]
+engine    = chatterbox              # or elevenlabs, personal-voice
+languages = tr-TR, en-US            # the first is for captions and your voice
+```
+
+Every setting: `like`, `recorder` (obs, mac, app, none), `stage`, `aspect`, `fit`, `takes` (files, marks, off), `countdown` (0–10), `folder`, `scrapped` (keep, delete), `dnd`, `music` (pause, leave), `notices` (hold, leave), `hide`, `hide workspaces`, `bar` (hidden, dot, leave), `font size`, `notes` (a Markdown file, presenter, off), `notes on`, `notes at` (top, bottom), `notes lines`, `notes size`, `mirror`, `voice` (me, clone), `after`, `open in`, `run`, `scene`, `scene 1`–`scene 4` and `camera on`. `omv doctor` names a line it can't read. Saved, the file is read when the next workflow starts.
+
+**Takes.** `takes = files`, the default, makes `take-01`, `take-02` … in the lesson's folder; a lesson continued another day carries on from the highest number, scrapped ones included. `takes = marks` records one long file instead, and Ctrl+Option+X marks a retake in it, for tools that cut retakes for you, such as Descript or Gling. Each take's marks are in a `.marks` file beside it.
+
+**Notes.** `notes` names a lesson's Markdown file: headings, sentences and list items become steps, shown a few at a time in a strip at the top of the `notes on` screen, under the camera, or at its bottom. Saved in an editor, it changes at once. `mirror = on` flips it for a mirror-glass prompter. Put the notes on a screen that isn't recorded: macOS 15.4 and later no longer keep a window out of a screen recording when it asks, so a strip on the stage would be recorded.
+
+**OBS.** `omv record setup` installs OBS and ffmpeg when they're missing, then opens OBS with omv's scene collection and profile and makes the scenes Screen, Screen + camera, Slides + camera and Camera, with the stage's display, your camera and the mic, on a 1920×1080 canvas at 30 fps. omv opens OBS with a WebSocket password of its own, kept in `~/.local/state/omv/obs-password`, so nothing has to be copied from OBS's settings; if you start OBS yourself with a password, put it under `[obs]` as `password =`. Choose Apple VT H.264 or HEVC as OBS's encoder, so recording leaves the CPU almost free. A take is OBS's recording, renamed to the take's name when it stops; marks also become OBS chapters in Hybrid MP4.
+
+**After steps,** in the order they run, whatever order they're written in. They run in the background at low priority when the workflow stops, and never change a take: each writes beside the takes, named after the lesson.
+
+| Step | Does |
+|---|---|
+| `narrate` | Says each take's notes in your cloned voice, for `voice = clone` |
+| `join` | The kept takes as one video, `03 Caching.mov`, with ffmpeg and without re-encoding, so it takes seconds |
+| `normalize` | The joined video's loudness to −16 LUFS |
+| `chapters` | `03 Caching chapters.txt`, ready for YouTube, from the takes and marks, also written into the joined video |
+| `captions` | `03 Caching.srt`, heard on the Mac with macOS's speech models, as dictation uses |
+| `cut silence` | `03 Caching cut.mov` without the pauses, with [auto-editor](https://github.com/WyattBlue/auto-editor) when it's installed |
+| `open in` | The joined video in the app `open in =` names |
+| `run` | Your own command, given the lesson folder and the joined video |
+
+`omv record join <folder>`, `captions`, `chapters` and `normalize` run one step by hand.
+
+**Your cloned voice.** Only your own: the voice is made from takes of you reading, recorded through omv.
+
+- **Make it:** `omv record voice-sample` starts the `voice-sample` workflow, which shows omv's reading script (English, or Turkish when your first language is Turkish) in the notes; read it in a few takes with the mic and room you record lessons in. Then `omv record voice-train`.
+- **Engines:** `chatterbox` runs on the Mac with [Chatterbox Multilingual](https://github.com/resemble-ai/chatterbox), 23 languages including Turkish, after `omv record voice-install` (about 4 GB); its output carries Resemble's inaudible watermark. `elevenlabs` uses [ElevenLabs](https://elevenlabs.io) after `omv record voice-key` keeps your API key in the Keychain; it sends your samples and text to ElevenLabs. `personal-voice` uses the Personal Voice made in System Settings > Accessibility.
+- **Fix a line:** Option+Space, then **Fix a line**, lists the last lesson's takes. Pick one, then the line it says, and type what it should say: the words are said in your voice where the old ones were, fitted to their length, and the take's original goes to `originals/`. It suits takes where your face isn't on screen, since lips won't match.
+- **Narration:** `voice = clone` in a workflow records without the mic, and each kept take is narrated from the notes it covered.
+- Course platforms have rules on AI voices: Udemy, for one, asks for disclosure of cloned voices in other-language versions. Check yours.
 
 ## Meeting mode
 

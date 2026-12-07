@@ -175,6 +175,18 @@ check_workspaces_file() {
   fi
 }
 
+# ~/.config/omv/recording, when there is one: its first line omv can't read. A workflow
+# started with one says so and doesn't start.
+check_recording_file() {
+  local file=$HOME/.config/omv/recording first
+  [ -e "$file" ] || return 0
+  if first=$(cd "$REPO_DIR/config/hammerspoon" && luajit recording.lua check "$file" 2>&1); then
+    ok '~/.config/omv/recording'
+  else
+    problem "~/.config/omv/recording $(printf '%s\n' "$first" | head -n 1)" 'edit it'
+  fi
+}
+
 # A package is linked when each of its files, seen from $HOME, is the file in this repo.
 # That holds for a link per file and for a whole folder linked at once.
 check_links() {
@@ -190,6 +202,7 @@ check_links() {
   check_old_profiles
   check_talk_back_voice
   check_workspaces_file
+  check_recording_file
   if [ -e "$SETUP_BINARY" ]; then ok 'omv Setup is built'
   else problem "omv Setup isn't built" 'omv doctor --fix'; fi
   for package in "${CONFIG_PACKAGES[@]}" "${AGENT_PACKAGES[@]}"; do

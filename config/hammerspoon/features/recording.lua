@@ -180,7 +180,7 @@ local function stopTake(done)
     if not session then return done(file) end
     session.phase = "idle"
     file = file or session.path
-    if file and #marks > 0 then writeFile(file:gsub("%.%w+$", ".marks"), recording.marksText(marks)) end
+    if file and #marks > 0 then writeFile((file:gsub("%.%w+$", ".marks")), recording.marksText(marks)) end
     showBar()
     done(file)
   end)
@@ -193,7 +193,7 @@ local function keepTake()
     showBar()
     -- A cloned voice says what the notes covered during the take.
     if session.workflow.voice == "clone" and session.notesShown and feature.notes then
-      writeFile(file:gsub("%.%w+$", ".notes"), voice.takeText(feature.notes.steps(), session.notesLine or 1, feature.notes.line()) .. "\n")
+      writeFile((file:gsub("%.%w+$", ".notes")), voice.takeText(feature.notes.steps(), session.notesLine or 1, feature.notes.line()) .. "\n")
     end
     shell.alert("Kept " .. file:match("[^/]+$"), 1.2)
     if session.list.afterKeep then
