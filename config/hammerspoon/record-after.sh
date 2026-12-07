@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Usage: record-after.sh <lesson folder>
 # A recording workflow's after steps on a lesson's kept takes, in this order whatever order
-# they're written in: join, normalize, chapters, captions, cut silence, open in, run. Each is
+# they're written in: narrate, join, normalize, chapters, captions, cut silence, open in, run. Each is
 # named in OMV_STEPS, comma-separated. The takes are never changed: every step writes beside
 # them, named after the folder, such as "03 Caching.mp4", ".srt" and " chapters.txt".
 # OMV_LANGUAGE is the captions' language (en-US unless set), OMV_RUN a command given the
-# folder and the joined video, OMV_OPEN_IN an app's name. Prints one line for the notice.
+# folder and the joined video, OMV_OPEN_IN an app's name. narrate says each take's .notes in
+# your cloned voice through clone-voice.sh, which reads OMV_VOICE_*. Prints one line for the
+# notice.
 
 set -uo pipefail
 
@@ -36,6 +38,7 @@ while IFS= read -r name; do takes+=("$folder/$name"); done < <(
     for _, name in ipairs(recording.keptTakes(names)) do print(name) end' < <(ls -1 "$folder")
 )
 [ "${#takes[@]}" -gt 0 ] || { echo "No kept takes in $lesson" >&2; exit 1; }
+done_steps=()
 
 need() {
   command -v "$1" >/dev/null 2>&1 && return 0
@@ -47,9 +50,20 @@ duration() {
   ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$1" 2>/dev/null || echo 0
 }
 
+if wants narrate; then
+  narrated=0
+  for take in "${takes[@]}"; do
+    notes=${take%.*}.notes
+    # A take narrated already has its original in originals/.
+    if [ ! -s "$notes" ] || [ -f "$folder/originals/$(basename "$take")" ]; then continue; fi
+    "$HERE/clone-voice.sh" narrate "$take" "$notes" >/dev/null || exit 1
+    narrated=$((narrated + 1))
+  done
+  [ "$narrated" -eq 0 ] || done_steps+=("narrated $narrated takes")
+fi
+
 extension=${takes[0]##*.}
 joined="$folder/$lesson.$extension"
-done_steps=()
 
 # The takes, each with its length and marks file, for chapters and captions.
 : > "$work/takes"
@@ -125,8 +139,8 @@ if wants openin && [ -n "${OMV_OPEN_IN:-}" ]; then
 fi
 
 if wants run && [ -n "${OMV_RUN:-}" ]; then
-  /bin/sh -c "$OMV_RUN \"\$1\" \"\$2\"" sh "$folder" "$joined" && done_steps+=("ran your step") \
-    || { echo "Your run step failed" >&2; exit 1; }
+  if /bin/sh -c "$OMV_RUN \"\$1\" \"\$2\"" sh "$folder" "$joined"; then done_steps+=("ran your step")
+  else echo "Your run step failed" >&2; exit 1; fi
 fi
 
 if [ "${#done_steps[@]}" -eq 0 ]; then

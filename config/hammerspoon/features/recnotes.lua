@@ -113,6 +113,8 @@ function strip.goTo(line)
   draw()
 end
 
+function strip.steps() return steps end
+
 function strip.heading() return recnotes.headingAt(steps, index) end
 
 return strip

@@ -23,7 +23,9 @@ function recorder.prepare(_, done) done(true) end
 -- Starts recording into path (with its extension); ctx = { screen, frame, whole }. A frame
 -- records only that part of the screen; whole records the screen.
 function recorder.start(path, ctx, done)
-  local arguments = { "-v", "-g", "-k" }
+  -- -g records the mic; a cloned voice narrates instead.
+  local arguments = { "-v", "-k" }
+  if ctx.mic ~= false then table.insert(arguments, 2, "-g") end
   if ctx.frame and not ctx.whole then
     local f = ctx.frame
     arguments[#arguments + 1] = string.format("-R%d,%d,%d,%d", f.x, f.y, f.w, f.h)

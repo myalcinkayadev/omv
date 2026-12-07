@@ -16,7 +16,7 @@ local ASPECTS = { ["16:9"] = { 16, 9 }, ["16:10"] = { 16, 10 }, ["9:16"] = { 9, 
 local BAR = { hidden = true, dot = true, leave = true }
 local NOTES_AT = { top = true, bottom = true }
 local VOICE = { me = true, clone = true }
-local AFTER = { join = true, captions = true, chapters = true, ["cut silence"] = true, ["open in"] = true, run = true, normalize = true }
+local AFTER = { narrate = true, join = true, captions = true, chapters = true, ["cut silence"] = true, ["open in"] = true, run = true, normalize = true }
 local ENGINES = { elevenlabs = true, chatterbox = true, ["personal-voice"] = true }
 local SCRAPPED = { keep = true, delete = true }
 
@@ -62,10 +62,13 @@ recording.BUILTIN = {
   ["slides-app"] = { recorder = "app", takes = "off", fit = false, notes = "presenter" },
   quick = { recorder = "mac", takes = "off", folder = "~/Desktop", countdown = 0, dnd = true, music = true, hideWorkspaces = {} },
   live = { recorder = "none", takes = "off", fit = false, bar = "leave" },
+  -- Reading omv's script aloud, for voice-train to clone your voice from.
+  ["voice-sample"] = { recorder = "mac", takes = "files", folder = "~/.local/share/omv/voice-clone/samples", notes = "voice-script",
+    aspect = "any", fit = false, countdown = 3, after = {}, hideWorkspaces = { "5", "6" } },
 }
 
 -- The order the palette lists them in.
-recording.BUILTIN_ORDER = { "lecture", "code", "talking-head", "whiteboard", "slides-app", "quick", "live" }
+recording.BUILTIN_ORDER = { "lecture", "code", "talking-head", "whiteboard", "slides-app", "quick", "live", "voice-sample" }
 
 -- The keys while a workflow is on. Ctrl+Option, as omv's window sizing uses, with letters it leaves free.
 recording.KEYS = {
@@ -246,7 +249,7 @@ local function workflowSetting(workflow, key, value)
     local steps = {}
     for _, step in ipairs(items(value)) do
       local lower = step:lower()
-      if not AFTER[lower] then return "after knows join, captions, chapters, normalize, cut silence, open in and run, not " .. step end
+      if not AFTER[lower] then return "after knows narrate, join, captions, chapters, normalize, cut silence, open in and run, not " .. step end
       steps[#steps + 1] = lower
     end
     workflow.after = steps
@@ -392,6 +395,14 @@ function recording.resolve(list, name)
   -- A recorder that doesn't record has no takes.
   if workflow.recorder == "app" or workflow.recorder == "none" then workflow.takes = "off" end
   if workflow.notes == "off" then workflow.notes = false end
+  -- A cloned voice narrates each take from its notes, before anything else runs on it.
+  if workflow.voice == "clone" and workflow.takes == "files" then
+    local steps = { "narrate" }
+    for _, step in ipairs(workflow.after or {}) do
+      if step ~= "narrate" then steps[#steps + 1] = step end
+    end
+    workflow.after = steps
+  end
   return workflow
 end
 
@@ -544,7 +555,7 @@ function recording.command(words, names)
   for _, action in ipairs(recording.ACTIONS) do
     if first == action then return { action = action } end
   end
-  if first == "start" or first == "setup" then return { action = first } end
+  if first == "start" or first == "setup" or first == "fix" or first == "voice-train" then return { action = first } end
   for _, name in ipairs(names or {}) do
     if first == name then
       local rest = {}

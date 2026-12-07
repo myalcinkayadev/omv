@@ -16,6 +16,10 @@ local feature = {}
 
 local GHOSTTY_FILE = shell.STATE_DIR .. "/recording-ghostty"
 local AFTER = hs.configdir .. "/record-after.sh"
+local CLONE = hs.configdir .. "/clone-voice.sh"
+local DICTATE = hs.configdir .. "/dictate.sh"
+local LAST_LESSON = shell.STATE_DIR .. "/recording-last-lesson"
+local voice = require("voice")
 
 local RECORDERS = {
   mac = "features.recorders.mac",
@@ -142,7 +146,8 @@ local function startTake()
     if not session then return end
     local path = takePath()
     local screen = stageScreen(session.workflow)
-    session.recorder.start(path, { screen = screen, frame = stageFrame(session.workflow, screen), whole = session.workflow.aspect == "any" }, function(ok, problem)
+    session.recorder.start(path, { screen = screen, frame = stageFrame(session.workflow, screen), whole = session.workflow.aspect == "any",
+      mic = session.workflow.voice ~= "clone" }, function(ok, problem)
       if not session then return end
       if not ok then
         session.phase = "idle"
@@ -186,6 +191,10 @@ local function keepTake()
     if not session or not file then return end
     session.kept = session.kept + 1
     showBar()
+    -- A cloned voice says what the notes covered during the take.
+    if session.workflow.voice == "clone" and session.notesShown and feature.notes then
+      writeFile(file:gsub("%.%w+$", ".notes"), voice.takeText(feature.notes.steps(), session.notesLine or 1, feature.notes.line()) .. "\n")
+    end
     shell.alert("Kept " .. file:match("[^/]+$"), 1.2)
     if session.list.afterKeep then
       hs.task.new("/bin/sh", nil, { "-c", expand(session.list.afterKeep) .. " " .. quote(file) }):start()
@@ -319,8 +328,17 @@ function feature.begin(name, lesson)
     folder = recording.folder(workflow, lesson, shell.HOME, os.time()), marks = {}, keys = {},
   }
   session.notesScreen = notesScreen(workflow, stage)
+  if workflow.takes ~= "off" then
+    mkdir(shell.STATE_DIR)
+    writeFile(LAST_LESSON, session.folder .. "\n")
+  end
   if workflow.notes and workflow.notes ~= "presenter" and feature.notes then
-    session.notesShown = feature.notes.show(expand(recording.folder({ folder = workflow.notes, name = workflow.name }, lesson, shell.HOME, os.time())),
+    local notesPath = expand(recording.folder({ folder = workflow.notes, name = workflow.name }, lesson, shell.HOME, os.time()))
+    if workflow.notes == "voice-script" then
+      notesPath = hs.configdir .. "/voice-script-" .. voice.code(list.voice.languages[1]) .. ".md"
+      if not hs.fs.attributes(notesPath) then notesPath = hs.configdir .. "/voice-script-en.md" end
+    end
+    session.notesShown = feature.notes.show(notesPath,
       session.notesScreen, workflow, session.notesScreen == stage)
   end
   bindKeys(list)
@@ -384,7 +402,9 @@ function feature.after(folder, workflow, list)
   local steps = table.concat(workflow.after or {}, ",")
   local environment = {
     OMV_LESSON = folder, OMV_STEPS = steps, OMV_RUN = expand(workflow.run or ""), OMV_OPEN_IN = workflow.openIn or "",
-    OMV_LANGUAGE = (list and list.voice.languages[1]) or "en-US", HOME = shell.HOME, PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
+    OMV_LANGUAGE = (list and list.voice.languages[1]) or "en-US", HOME = shell.HOME,
+    OMV_VOICE_ENGINE = list and list.voice.engine or "chatterbox", OMV_VOICE_LANGUAGE = (list and list.voice.languages[1]) or "en-US",
+    OMV_VOICE_ID = list and list.voice.voiceId or "", OMV_VOICE_REFERENCE = list and list.voice.reference or "", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
   }
   local task = hs.task.new("/usr/bin/nice", function(code, output, errors)
     local message = code == 0 and ((output or ""):match("([^\n]+)\n?$") or "Done") or ((errors or ""):match("([^\n]+)\n?$") or "After steps failed")
@@ -405,6 +425,8 @@ function feature.command(words)
   if not parsed then return shell.alert(problem, 1.6) end
   if parsed.action == "begin" then return feature.begin(parsed.workflow, parsed.lesson) end
   if parsed.action == "setup" then return feature.setup(list) end
+  if parsed.action == "fix" then return feature.fixLine() end
+  if parsed.action == "voice-train" then return feature.train() end
   if parsed.action == "toggle" then
     if session then return run("keep") end
     return feature.open()
@@ -415,6 +437,93 @@ function feature.command(words)
   end
   if not session then return shell.alert("No recording workflow is on", 1.2) end
   run(parsed.action, parsed.scene)
+end
+
+local function voiceEnvironment(list)
+  return {
+    HOME = shell.HOME, PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin",
+    OMV_VOICE_ENGINE = list.voice.engine, OMV_VOICE_LANGUAGE = list.voice.languages[1] or "en-US",
+    OMV_VOICE_ID = list.voice.voiceId or "", OMV_VOICE_REFERENCE = list.voice.reference or "",
+  }
+end
+
+-- Says text in place of segment in take, through clone-voice.sh fix.
+local function applyFix(list, take, segment, text)
+  local textFile = os.tmpname()
+  writeFile(textFile, text .. "\n")
+  shell.alert("Saying it in your voice…", 1.5)
+  local task = hs.task.new(CLONE, function(code, output, errors)
+    os.remove(textFile)
+    local said = code == 0 and output or errors
+    shell.alert((said or ""):match("([^\n]+)\n?$") or (code == 0 and "Fixed" or "Couldn't fix it"), 3)
+  end, { "fix", take, string.format("%.3f", segment.start), string.format("%.3f", segment.finish), textFile })
+  task:setEnvironment(voiceEnvironment(list))
+  task:start()
+end
+
+local function pickSegment(list, take, segments)
+  local rows = voice.rows(segments, recording.clock)
+  if #rows == 0 then return shell.alert("Nothing heard in " .. take:match("[^/]+$"), 1.6) end
+  local screen = { prompt = "Fix which line? " .. take:match("[^/]+$"), rows = rows }
+  shell.show("recording-fix", shell.centered(shell.LIST_WIDTH, shell.listHeight(#rows, shell.LIST_VISIBLE_ROWS)), card.html(screen), function(message)
+    if message.type ~= "choose" then return shell.close() end
+    local segment = segments[tonumber(message.id)]
+    shell.close()
+    hs.timer.doAfter(0.2, function()
+      local input = { prompt = "Say instead…", rows = {}, input = true, query = segment.text,
+        hint = recording.clock(segment.start) .. " · type what it should say · Enter says it in your voice" }
+      shell.show("recording-fix-text", shell.centered(shell.LIST_WIDTH, 28 + 46 + 44 + 4), card.html(input), function(reply)
+        if reply.type == "close" then return shell.close() end
+        if reply.type ~= "submit" then return end
+        shell.close()
+        if (reply.id or ""):match("%S") then applyFix(list, take, segment, reply.id) end
+      end)
+    end)
+  end)
+end
+
+-- Transcribes take with timestamps, then lists what it says to pick a line to fix.
+local function transcribeTake(list, take)
+  shell.alert("Listening to " .. take:match("[^/]+$") .. "…", 1.5)
+  local wav = os.tmpname() .. ".wav"
+  local language = list.voice.languages[1] or "en-US"
+  shell.execute("/opt/homebrew/bin/ffmpeg -nostdin -v error -y -i " .. quote(take) .. " -vn -ac 1 -ar 16000 " .. quote(wav)
+    .. " && " .. quote(DICTATE) .. " file " .. quote(wav) .. " " .. quote(language) .. "; rm -f " .. quote(wav), function(output)
+    local segments = {}
+    for line in output:gmatch("[^\n]+") do
+      local start, finish, text = line:match("^segment\t([%d%.]+)\t([%d%.]+)\t(.*)$")
+      if start then segments[#segments + 1] = { start = tonumber(start), finish = tonumber(finish), text = text } end
+    end
+    pickSegment(list, take, segments)
+  end)
+end
+
+-- Fix a line: the last lesson's takes, newest first, then what one says.
+function feature.fixLine()
+  local list = recording.parse(shell.readText(recording.PATH))
+  local folder = session and session.folder or (shell.readText(LAST_LESSON) or ""):match("[^\n]+")
+  if not folder then return shell.alert("Record a lesson first", 1.4) end
+  local takes = recording.keptTakes(listFolder(folder))
+  if #takes == 0 then return shell.alert("No kept takes in " .. folder:match("[^/]+$"), 1.4) end
+  local rows = {}
+  for index = #takes, 1, -1 do rows[#rows + 1] = { id = takes[index], icon = "󰎈", label = takes[index], hint = folder:match("[^/]+$") } end
+  local screen = { prompt = "Fix a line in…", rows = rows }
+  shell.show("recording-takes", shell.centered(shell.MENU_WIDTH + 120, shell.menuHeight(screen)), card.html(screen), function(message)
+    if message.type ~= "choose" then return shell.close() end
+    shell.close()
+    transcribeTake(list, folder .. "/" .. message.id)
+  end)
+end
+
+-- omv record voice-train: your voice from the samples read with the voice-sample workflow.
+function feature.train()
+  local list = recording.parse(shell.readText(recording.PATH))
+  shell.alert("Making your " .. list.voice.engine .. " voice…", 1.5)
+  local task = hs.task.new(CLONE, function(code, output, errors)
+    shell.alert(((code == 0 and output or errors) or ""):match("([^\n]+)\n?$") or "Done", 3)
+  end, { "train" })
+  task:setEnvironment(voiceEnvironment(list))
+  task:start()
 end
 
 -- omv record setup: OBS's collection, profile and scenes, with the lecture workflow's stage.

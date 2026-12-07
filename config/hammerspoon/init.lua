@@ -169,6 +169,8 @@ if recordingMode then
   -- No key until a workflow is on: it's run from the palette, the key list or omv record.
   keys.launchers[#keys.launchers + 1] = { description = "Record: pick a workflow and a lesson",
     group = "Tools", run = recordingMode.open, runs = true }
+  keys.launchers[#keys.launchers + 1] = { description = "Fix a line of a take in your cloned voice",
+    group = "Tools", run = recordingMode.fixLine, runs = true }
 end
 if meetingMode then
   -- No key: it's run from the palette or the key list.

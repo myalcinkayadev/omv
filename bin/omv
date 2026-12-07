@@ -16,6 +16,10 @@
 #                                         recording workflows (needs omv flags recording on)
 #   omv record join|captions <folder>     join a lesson's kept takes, or caption them, now
 #   omv record setup                      set OBS up for omv's workflows
+#   omv record voice-install|voice-remove|voice-key|voice-train
+#                                         your cloned voice: Chatterbox, the ElevenLabs key,
+#                                         and making it from voice-sample's takes
+#   omv record fix                        say a line of a take again, typed, in your voice
 #   omv version                           the commit omv is at
 
 # -E lets the ERR trap that offers undo reach into functions.
@@ -344,9 +348,13 @@ lua_string() {
 record() {
   omv_flag_on recording || die "recording is off; omv flags recording on turns it on"
   case ${1:-} in
-    join | captions | chapters | normalize)
+    join | captions | chapters | normalize | narrate)
       [ "$#" -eq 2 ] && [ -d "$2" ] || die "usage: omv record $1 <lesson folder>"
       OMV_STEPS=$1 "$REPO_DIR/config/hammerspoon/record-after.sh" "$2"
+      return ;;
+    voice-install | voice-remove | voice-key)
+      [ "$#" -eq 1 ] || usage
+      "$REPO_DIR/config/hammerspoon/clone-voice.sh" "${1#voice-}"
       return ;;
     setup)
       [ "$#" -eq 1 ] || usage
