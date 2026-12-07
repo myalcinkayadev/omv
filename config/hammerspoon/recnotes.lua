@@ -90,6 +90,55 @@ function recnotes.window(steps, index, count)
   return shown
 end
 
+-- A text's words, lowercase, without punctuation; letters past ASCII, such as Turkish ones, stay.
+-- I and İ fold the Turkish way; the notes and what was heard fold alike, so they still match.
+function recnotes.words(text)
+  local found = {}
+  for word in tostring(text or ""):gsub("İ", "i"):gsub("I", "ı"):lower():gmatch("[%w\128-\255']+") do
+    word = word:gsub("^'+", ""):gsub("'+$", "")
+    if word ~= "" then found[#found + 1] = word end
+  end
+  return found
+end
+
+-- Following your voice: heard is what was said since the notes last moved. The step is done
+-- once most of its last words were heard; a step further on whose first words were heard is
+-- jumped to, for a line you skipped. Headings are passed over. Gives the new index and whether
+-- it moved.
+function recnotes.follow(steps, index, heard)
+  local said = recnotes.words(heard)
+  if #said == 0 or #steps == 0 then return index, false end
+  local saidSet = {}
+  for _, word in ipairs(said) do saidSet[word] = true end
+  local function nextReadable(from)
+    local at = from
+    while steps[at] and steps[at].heading do at = at + 1 end
+    return steps[at] and at or nil
+  end
+  local current = nextReadable(index) or index
+  local words = recnotes.words(steps[current] and steps[current].text)
+  local tail = {}
+  for at = math.max(1, #words - 2), #words do tail[#tail + 1] = words[at] end
+  local hits = 0
+  for _, word in ipairs(tail) do if saidSet[word] then hits = hits + 1 end end
+  if #tail > 0 and hits >= math.max(1, #tail - 1) then
+    local after = nextReadable(current + 1)
+    if after then return after, true end
+    return current, current ~= index
+  end
+  -- A skipped line: the first three words of one of the next two steps, heard in order.
+  for ahead = current + 1, math.min(#steps, current + 3) do
+    if not steps[ahead].heading then
+      local first = recnotes.words(steps[ahead].text)
+      if #first >= 3 then
+        local saidText = " " .. table.concat(said, " ") .. " "
+        if saidText:find(" " .. table.concat({ first[1], first[2], first[3] }, " ") .. " ", 1, true) then return ahead, true end
+      end
+    end
+  end
+  return current, current ~= index
+end
+
 -- index kept inside the steps.
 function recnotes.clamp(steps, index)
   if #steps == 0 then return 1 end

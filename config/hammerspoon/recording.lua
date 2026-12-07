@@ -45,6 +45,7 @@ recording.DEFAULTS = {
   notesAt = "top",
   notesLines = 3,
   notesSize = 30,
+  notesFollow = "keys",
   mirror = false,
   voice = "me",
   after = {},
@@ -103,6 +104,7 @@ countdown = 3
 # font size = 22                    # Ghostty while it's on
 # hide      = Slack, Messages       # apps hidden, besides workspaces 5 and 6
 # notes     = ~/Course/notes/{lesson}.md
+# notes follow = voice             # the notes move on as you say them; keys moves them by hand
 # after     = join, captions, chapters
 
 # [keys]
@@ -242,6 +244,10 @@ local function workflowSetting(workflow, key, value)
     local number = whole(value, 12, 96)
     if not number then return "notes size is 12 to 96" end
     workflow.notesSize = number
+  elseif key == "notes follow" then
+    local lower = value:lower()
+    if lower ~= "keys" and lower ~= "voice" then return "notes follow is keys or voice" end
+    workflow.notesFollow = lower
   elseif key == "voice" then
     if not VOICE[value:lower()] then return "voice is me or clone" end
     workflow.voice = value:lower()
@@ -564,6 +570,69 @@ function recording.command(words, names)
     end
   end
   return nil, "no workflow or action named " .. first
+end
+
+-- The Recording card's editor: each setting a workflow's card steps through with Left and
+-- Right, its key in the file, and its values in order. A value of false removes the line, so
+-- the workflow takes omv's or the top lines' value again.
+recording.EDITABLE = {
+  { key = "recorder", field = "recorder", values = { "obs", "mac", "app", "none" } },
+  { key = "stage", field = "stage", screens = true },
+  { key = "aspect", field = "aspect", values = { "16:9", "16:10", "4:3", "9:16", "1:1", "any" } },
+  { key = "takes", field = "takes", values = { "files", "marks", "off" } },
+  { key = "countdown", field = "countdown", values = { 0, 1, 2, 3, 4, 5, 7, 10 } },
+  { key = "font size", field = "fontSize", values = { false, 14, 16, 18, 20, 22, 24, 28, 32 } },
+  { key = "bar", field = "bar", values = { "hidden", "dot", "leave" } },
+  { key = "notes at", field = "notesAt", values = { "top", "bottom" } },
+  { key = "notes follow", field = "notesFollow", values = { "keys", "voice" } },
+  { key = "voice", field = "voice", values = { "me", "clone" } },
+  { key = "scrapped", field = "scrapped", values = { "keep", "delete" } },
+}
+
+local function shown(value)
+  if value == nil or value == false then return "—" end
+  return tostring(value)
+end
+
+-- The editor's rows for a resolved workflow: { id = key, label, hint = its value }.
+function recording.editRows(workflow)
+  local rows = {}
+  for _, setting in ipairs(recording.EDITABLE) do
+    rows[#rows + 1] = { id = setting.key, label = setting.key:sub(1, 1):upper() .. setting.key:sub(2), hint = "‹ " .. shown(workflow[setting.field]) .. " ›" }
+  end
+  return rows
+end
+
+-- The value after (direction 1) or before (-1) current among a setting's values, wrapping;
+-- screens are the stage's choices. nil for an unknown setting.
+function recording.stepValue(key, current, direction, screens)
+  for _, setting in ipairs(recording.EDITABLE) do
+    if setting.key == key then
+      local values = setting.screens and (screens or { "laptop", "main", "screen 2" }) or setting.values
+      local at = 0
+      for index, value in ipairs(values) do
+        if tostring(value):lower() == tostring(current):lower() or (value == false and current == nil) then at = index end
+      end
+      if at == 0 then return values[direction > 0 and 1 or #values] end
+      return values[(at - 1 + direction) % #values + 1]
+    end
+  end
+  return nil
+end
+
+-- The settings file with a workflow's key set to value, or its line taken out for false, so
+-- the workflow falls back. Comments and the other lines stay.
+function recording.setSetting(text, name, key, value)
+  if value == false then value = nil end
+  return require("inifile").set(text or "", "workflow " .. name, key, value)
+end
+
+-- The field a file key fills, for reading the resolved value back.
+function recording.fieldOf(key)
+  for _, setting in ipairs(recording.EDITABLE) do
+    if setting.key == key then return setting.field end
+  end
+  return nil
 end
 
 -- What the bar shows: "● take 3", "rec 3 · 2 kept" between takes, or nil while off.

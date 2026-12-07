@@ -156,4 +156,22 @@ check.that("should show nothing while off", recording.barText(nil) == nil)
 check.that("should show the take while recording", recording.barText({ workflow = "code", phase = "recording", take = 3 }) == "● take 3")
 check.that("should show kept takes between takes", recording.barText({ workflow = "code", phase = "idle", take = 4, kept = 2 }) == "code · 2 kept")
 
+-- The Recording card's editor
+local edited = recording.resolve(recording.parse("[workflow code]\nlike = lecture\nnotes follow = voice\n"), "code")
+check.that("should read notes follow", edited.notesFollow == "voice")
+check.that("should refuse a notes follow it doesn't know", recording.parse("notes follow = eyes\n").problems[1] ~= nil)
+local rows = recording.editRows(edited)
+check.that("should list each setting with its value", rows[1].id == "recorder" and rows[1].hint:find(edited.recorder, 1, true) ~= nil)
+check.that("should step to the next value", recording.stepValue("takes", "files", 1) == "marks")
+check.that("should wrap at the ends", recording.stepValue("takes", "files", -1) == "off" and recording.stepValue("takes", "off", 1) == "files")
+check.that("should step a font size from omv's to the first", recording.stepValue("font size", nil, 1) == 14)
+check.that("should step back to omv's font size", recording.stepValue("font size", 14, -1) == false)
+check.that("should step the stage through the screens", recording.stepValue("stage", "laptop", 1, { "laptop", "DELL" }) == "DELL")
+check.that("should know no setting it can't edit", recording.stepValue("run", "x", 1) == nil and recording.fieldOf("font size") == "fontSize")
+
+local saved = recording.setSetting("# mine\n[workflow code]\ntakes = files # a comment\n", "code", "takes", "marks")
+check.that("should change a workflow's setting and keep its comment", saved:find("takes = marks # a comment", 1, true) ~= nil and saved:find("# mine", 1, true) ~= nil)
+check.that("should add a section for a built-in workflow", recording.resolve(recording.parse(recording.setSetting("", "code", "bar", "dot")), "code").bar == "dot")
+check.that("should take a line out for omv's value", not recording.setSetting("[workflow code]\nfont size = 20\n", "code", "font size", false):find("font size", 1, true))
+
 check.finish()

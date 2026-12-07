@@ -20,6 +20,8 @@ local CLONE = hs.configdir .. "/clone-voice.sh"
 local DICTATE = hs.configdir .. "/dictate.sh"
 local LAST_LESSON = shell.STATE_DIR .. "/recording-last-lesson"
 local voice = require("voice")
+local recnotes = require("recnotes")
+local ownmic = require("ownmic")
 
 local RECORDERS = {
   mac = "features.recorders.mac",
@@ -35,6 +37,37 @@ feature.notes = nil
 -- started, marks, notesLine, keys, list }.
 local session = nil
 local countdownTimer = nil
+local stageScreen
+local dot = nil
+local follower = nil
+
+-- Events for ~/.config/omv/hammerspoon.lua: omvRecording.on("take-kept", function(info) … end).
+-- begin { workflow, lesson, folder }, take-started { take, file }, take-kept { take, file },
+-- take-scrapped { take, file }, mark { at, kind }, leave { workflow, lesson, folder, kept },
+-- after-done { folder, ok, message }. A listener's error is shown, never stops the recording.
+feature.EVENTS = { "begin", "take-started", "take-kept", "take-scrapped", "mark", "leave", "after-done" }
+local listeners = {}
+
+-- Calls fn(info) on event; gives a function that stops it.
+function feature.on(event, fn)
+  local known = false
+  for _, name in ipairs(feature.EVENTS) do known = known or name == event end
+  if not known then error("no recording event " .. tostring(event) .. "; there's " .. table.concat(feature.EVENTS, ", "), 2) end
+  listeners[event] = listeners[event] or {}
+  table.insert(listeners[event], fn)
+  return function()
+    for index, each in ipairs(listeners[event] or {}) do
+      if each == fn then return table.remove(listeners[event], index) end
+    end
+  end
+end
+
+local function emit(event, info)
+  for _, fn in ipairs(listeners[event] or {}) do
+    local ok, problem = pcall(fn, info or {})
+    if not ok then hs.alert.show("Your " .. event .. " listener: " .. tostring(problem), 3) end
+  end
+end
 
 local function expand(path)
   return (tostring(path or ""):gsub("^~", shell.HOME))
@@ -66,7 +99,35 @@ local function mkdir(path)
   os.execute("/bin/mkdir -p " .. quote(path))
 end
 
+-- bar = dot: the bar is hidden on every screen, and a small dot on the notes' screen, never
+-- the stage, says the take: red while recording.
+local function showDot()
+  local stage = session and stageScreen(session.workflow)
+  if not (session and session.workflow.bar == "dot" and session.notesScreen and session.notesScreen ~= stage) then
+    if dot then dot:delete() end
+    dot = nil
+    return
+  end
+  local full = session.notesScreen:fullFrame()
+  local recordingNow = session.phase == "recording"
+  local label = recordingNow and tostring(session.take) or (session.phase == "countdown" and "…" or (session.kept .. " kept"))
+  local width = 34 + 8 * #label
+  if not dot then
+    dot = hs.canvas.new({ x = 0, y = 0, w = width, h = 22 })
+    dot:level(hs.canvas.windowLevels.overlay)
+    dot:behavior({ "canJoinAllSpaces", "stationary" })
+  end
+  dot:frame({ x = full.x + full.w - width - 10, y = full.y + 5, w = width, h = 22 })
+  dot:replaceElements(
+    { type = "rectangle", action = "fill", roundedRectRadii = { xRadius = 11, yRadius = 11 }, fillColor = { white = 0, alpha = 0.6 } },
+    { type = "circle", action = "fill", center = { x = 13, y = 11 }, radius = 5,
+      fillColor = recordingNow and { red = 1, green = 0.33, blue = 0.33 } or { white = 0.7 } },
+    { type = "text", text = label, frame = { x = 24, y = 3, w = width - 26, h = 18 }, textSize = 12, textColor = { white = 1 } })
+  dot:show()
+end
+
 local function showBar()
+  showDot()
   local text = recording.barText(session and {
     workflow = session.workflow.name, phase = session.phase, take = session.take, kept = session.kept,
   } or nil)
@@ -77,7 +138,7 @@ local function showBar()
 end
 
 -- The screen the workflow records, among the screens plugged in, or the main one.
-local function stageScreen(workflow)
+function stageScreen(workflow)
   local described = require("features.workspaces").screens()
   local found = workspaces.screenOf(workspaces.screenWord(workflow.stage or "main"), described)
   if found then
@@ -123,6 +184,51 @@ local function notesCall(method, ...)
   if feature.notes and session and session.notesShown then return feature.notes[method](...) end
 end
 
+-- notes follow = voice: dictation's helper listens while a take records, and the notes move
+-- on when the end of their line is heard. Only what was said since they last moved counts.
+local function stopFollow()
+  local ending = follower
+  follower = nil
+  if not ending then return end
+  ownmic.set("recording-notes", false)
+  if ending.task and ending.task:isRunning() then
+    ending.task:setInput("cancel\n")
+    hs.timer.doAfter(2, function() if ending.task and ending.task:isRunning() then ending.task:terminate() end end)
+  end
+end
+
+local function startFollow()
+  if not (session and session.notesShown and feature.notes and session.workflow.notesFollow == "voice") then return end
+  stopFollow()
+  local own = { buffer = "", from = 0 }
+  follower = own
+  local language = session.list.voice.languages[1] or "en-US"
+  own.task = hs.task.new(DICTATE, function()
+    own.task = nil
+    if follower == own then follower = nil end
+  end, function(_, out)
+    if follower ~= own or not feature.notes then return true end
+    own.buffer = own.buffer .. (out or "")
+    for line in own.buffer:gmatch("([^\n]*)\n") do
+      local text = line:match("^partial\t(.*)$")
+      if text then
+        if #text < own.from then own.from = 0 end
+        local at, moved = recnotes.follow(feature.notes.steps(), feature.notes.line(), text:sub(own.from + 1))
+        if moved then
+          feature.notes.goTo(at)
+          own.from = #text
+        end
+      elseif line:match("^problem\t") then
+        shell.alert("Notes can't follow your voice: " .. line:gsub("^problem\t", "") .. "; omv's Dictation card gets the language", 3)
+      end
+    end
+    own.buffer = own.buffer:match("([^\n]*)$") or ""
+    return true
+  end, { "listen", language, "transcriber" })
+  ownmic.set("recording-notes", true)
+  own.task:start()
+end
+
 local function takePath()
   local name = session.workflow.takes == "off" and os.date("Recording %Y-%m-%d at %H.%M.%S") or recording.takeName(session.take)
   return session.folder .. "/" .. name .. "." .. session.recorder.extension
@@ -156,6 +262,8 @@ local function startTake()
       end
       session.phase, session.started, session.marks, session.path = "recording", hs.timer.secondsSinceEpoch(), {}, path
       showBar()
+      startFollow()
+      emit("take-started", { take = session.take, file = path })
     end)
   end)
 end
@@ -174,6 +282,7 @@ local function stopTake(done)
     return done(nil)
   end
   if session.phase ~= "recording" then return done(nil) end
+  stopFollow()
   session.phase = "stopping"
   local marks = session.marks
   session.recorder.stop(function(file)
@@ -196,6 +305,7 @@ local function keepTake()
       writeFile((file:gsub("%.%w+$", ".notes")), voice.takeText(feature.notes.steps(), session.notesLine or 1, feature.notes.line()) .. "\n")
     end
     shell.alert("Kept " .. file:match("[^/]+$"), 1.2)
+    emit("take-kept", { take = session.take, file = file })
     if session.list.afterKeep then
       hs.task.new("/bin/sh", nil, { "-c", expand(session.list.afterKeep) .. " " .. quote(file) }):start()
     end
@@ -209,12 +319,14 @@ local function retake()
   if session.workflow.takes == "marks" and session.phase == "recording" then
     session.marks[#session.marks + 1] = { at = elapsed(), kind = "retake" }
     session.recorder.mark("retake")
+    emit("mark", { at = elapsed(), kind = "retake" })
     return shell.alert("Retake marked", 0.8)
   end
   if session.phase ~= "recording" and session.phase ~= "countdown" then return startTake() end
   stopTake(function(file)
     if not session then return end
     if file then
+      emit("take-scrapped", { take = session.take, file = file })
       local marks = file:gsub("%.%w+$", ".marks")
       if session.workflow.scrapped == "delete" then
         os.remove(file)
@@ -234,6 +346,7 @@ local function mark()
   if not session or session.phase ~= "recording" then return end
   session.marks[#session.marks + 1] = { at = elapsed(), kind = "mark", title = feature.notes and session.notesShown and feature.notes.heading() or nil }
   session.recorder.mark("mark")
+  emit("mark", { at = elapsed(), kind = "mark" })
   shell.alert("Marked " .. recording.clock(elapsed()), 0.8)
 end
 
@@ -343,7 +456,7 @@ function feature.begin(name, lesson)
   end
   bindKeys(list)
   if workflow.fontSize then setGhosttyFont(workflow.fontSize) end
-  if workflow.bar == "hidden" then hs.task.new(shell.SKETCHYBAR, nil, { "--bar", "hidden=on" }):start() end
+  if workflow.bar == "hidden" or workflow.bar == "dot" then hs.task.new(shell.SKETCHYBAR, nil, { "--bar", "hidden=on" }):start() end
   if workflow.notices then quiet.active = true end
   desk.playersIn("playing", function(playing)
     desk.shownApps(workflow.hideWorkspaces, workflow.hide, function(shown)
@@ -360,6 +473,7 @@ function feature.begin(name, lesson)
     if not ready then shell.alert(reason or "The recorder isn't ready", 3) end
   end)
   showBar()
+  emit("begin", { workflow = workflow.name, lesson = lesson, folder = session.folder })
   shell.alert(workflow.name .. " · " .. lesson .. " · " .. recording.keyLabel(list.keys.keep) .. " records", 2)
 end
 
@@ -373,7 +487,7 @@ function feature.leave()
     unbindKeys()
     if ending.notesShown and feature.notes then feature.notes.hide() end
     if ending.workflow.fontSize then setGhosttyFont(nil) end
-    if ending.workflow.bar == "hidden" then hs.task.new(shell.SKETCHYBAR, nil, { "--bar", "hidden=off" }):start() end
+    if ending.workflow.bar == "hidden" or ending.workflow.bar == "dot" then hs.task.new(shell.SKETCHYBAR, nil, { "--bar", "hidden=off" }):start() end
     if ending.workflow.notices then quiet.active = false end
     ending.recorder.leave()
     if ending.desk then
@@ -387,6 +501,7 @@ function feature.leave()
     end
     session = nil
     showBar()
+    emit("leave", { workflow = ending.workflow.name, lesson = ending.lesson, folder = ending.folder, kept = ending.kept })
     local steps = ending.workflow.after or {}
     if ending.workflow.takes ~= "off" and #steps > 0 and #recording.keptTakes(listFolder(ending.folder)) > 0 then
       feature.after(ending.folder, ending.workflow, ending.list)
@@ -409,6 +524,7 @@ function feature.after(folder, workflow, list)
   local task = hs.task.new("/usr/bin/nice", function(code, output, errors)
     local message = code == 0 and ((output or ""):match("([^\n]+)\n?$") or "Done") or ((errors or ""):match("([^\n]+)\n?$") or "After steps failed")
     shell.alert(message, 2.5)
+    emit("after-done", { folder = folder, ok = code == 0, message = message })
   end, { "-n", "10", AFTER, folder })
   task:setEnvironment(environment)
   task:start()
@@ -531,7 +647,7 @@ function feature.setup(list)
   local obs = require("features.recorders.obs")
   local workflow = recording.resolve(list, "lecture") or recording.DEFAULTS
   shell.alert("Setting OBS up…", 1.5)
-  obs.setup(list, stageScreen(workflow), function(ok, problem)
+  obs.setup(list, stageScreen(workflow), workflow.aspect, function(ok, problem)
     shell.alert(ok and "OBS is set up: scenes Screen, Screen + camera, Slides + camera and Camera" or ("OBS setup: " .. tostring(problem)), 4)
   end)
 end
@@ -544,6 +660,57 @@ local function askLesson(name)
     if message.type ~= "submit" then return end
     shell.close()
     hs.timer.doAfter(0.2, function() feature.begin(name, message.id) end)
+  end)
+end
+
+-- The settings of one workflow, stepped with Left and Right, each change saved at once.
+local editWorkflows
+local function editWorkflow(name, selected)
+  local list = recording.parse(shell.readText(recording.PATH))
+  if #list.problems > 0 then return shell.alert("~/.config/omv/recording " .. list.problems[1], 4) end
+  local workflow = recording.resolve(list, name)
+  if not workflow then return editWorkflows() end
+  local rows = recording.editRows(workflow)
+  local back = function() editWorkflows(name) end
+  local frame = shell.centered(shell.LIST_WIDTH, shell.listHeight(#rows, #rows) + 30)
+  shell.show("recording-edit", frame, card.html({ prompt = "Workflow " .. name .. "…", rows = rows, compact = true, step = true, selected = selected,
+    footer = "← → change · saved at once · " .. recording.keyLabel(list.keys.keep) .. " records" }), function(message)
+    local id = message.id or ""
+    local direction, key = id:match("^(%-?1):(.+)$")
+    if message.type == "choose" then direction, key = "1", id end
+    if not key then return back() end
+    local screens = { "laptop", "main", "screen 2", "screen 3" }
+    local value = recording.stepValue(key, workflow[recording.fieldOf(key)], tonumber(direction), screens)
+    if value == nil then return end
+    local text = recording.setSetting(shell.readText(recording.PATH) or recording.TEMPLATE, name, key, value)
+    if not writeFile(recording.PATH, text) then return shell.alert("Couldn't save ~/.config/omv/recording", 2) end
+    for index, row in ipairs(rows) do
+      if row.id == key then return editWorkflow(name, index) end
+    end
+  end, { onEscape = back })
+end
+
+-- The workflows to edit, and the file itself.
+function editWorkflows(selectedName)
+  local list = recording.parse(shell.readText(recording.PATH))
+  local rows, selected = {}, nil
+  for _, name in ipairs(recording.names(list)) do
+    local workflow = recording.resolve(list, name)
+    if workflow then
+      rows[#rows + 1] = { id = name, icon = "󰒓", label = name, hint = workflow.recorder .. " · " .. workflow.aspect .. " · " .. workflow.takes }
+      if name == selectedName then selected = #rows end
+    end
+  end
+  rows[#rows + 1] = { id = "-file", icon = "󰈙", label = "Open the file…", hint = "~/.config/omv/recording" }
+  local screen = { prompt = "Edit which workflow?", rows = rows, selected = selected }
+  shell.show("recording-edit", shell.centered(shell.MENU_WIDTH + 120, shell.menuHeight(screen)), card.html(screen), function(message)
+    if message.type ~= "choose" then return shell.close() end
+    if message.id == "-file" then
+      shell.close()
+      if not hs.fs.attributes(recording.PATH) then writeFile(recording.PATH, recording.TEMPLATE) end
+      return hs.task.new("/usr/bin/open", nil, { "-t", recording.PATH }):start()
+    end
+    editWorkflow(message.id)
   end)
 end
 
@@ -560,16 +727,13 @@ function feature.open()
       rows[#rows + 1] = { id = name, icon = "󰻃", label = name, hint = workflow.recorder .. (workflow.takes ~= "off" and " · takes" or "") }
     end
   end
-  rows[#rows + 1] = { id = "-settings", icon = "󰒓", label = "Edit workflows…", hint = "~/.config/omv/recording" }
+  rows[#rows + 1] = { id = "-settings", icon = "󰒓", label = "Edit workflows…", hint = "← → in each" }
   local screen = { prompt = "Record…", rows = rows }
   shell.show("recording", shell.centered(shell.MENU_WIDTH + 80, shell.menuHeight(screen)), card.html(screen), function(message)
     if message.type ~= "choose" then return shell.close() end
     shell.close()
     if message.id == "-leave" then return feature.leave() end
-    if message.id == "-settings" then
-      if not hs.fs.attributes(recording.PATH) then writeFile(recording.PATH, recording.TEMPLATE) end
-      return hs.task.new("/usr/bin/open", nil, { "-t", recording.PATH }):start()
-    end
+    if message.id == "-settings" then return hs.timer.doAfter(0.2, function() editWorkflows() end) end
     hs.timer.doAfter(0.2, function() askLesson(message.id) end)
   end)
 end

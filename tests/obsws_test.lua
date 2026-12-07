@@ -39,4 +39,9 @@ local made = obsws.password(string.rep("\200", 32))
 check.that("should make a 24-character password of letters and digits", #made == 24 and made:match("^[%w]+$") ~= nil)
 check.that("should make different passwords from different bytes", obsws.password("abcdefghijklmnopqrstuvwx") ~= obsws.password("bcdefghijklmnopqrstuvwxy"))
 
+local crop = obsws.cropFor({ x = 0, y = 0, w = 1512, h = 982 }, { x = 0, y = 32, w = 1512, h = 850.5 }, 2)
+check.that("should crop the notch's strip off the top", crop.cropTop == 64 and crop.cropLeft == 0 and crop.cropRight == 0)
+check.that("should crop what's below 16:9 off the bottom", crop.cropBottom == 199)
+check.that("should never crop by less than nothing", obsws.cropFor({ x = 0, y = 0, w = 10, h = 10 }, { x = -1, y = 0, w = 12, h = 10 }).cropLeft == 0)
+
 check.finish()

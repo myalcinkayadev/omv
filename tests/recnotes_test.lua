@@ -41,4 +41,13 @@ check.that("should keep the place inside the steps", recnotes.clamp(steps, 0) ==
 check.that("should keep the place at 1 without steps", recnotes.clamp({}, 5) == 1)
 check.that("should read nothing as no steps", #recnotes.parse(nil) == 0)
 
+local said = recnotes.parse("# Intro\n\nCaches keep answers close. Then measure the hit rate.\n\nFinally ship it to users.")
+check.that("should read words in lowercase without punctuation", table.concat(recnotes.words("Hello, World! İstanbul'da"), " ") == "hello world istanbul'da")
+check.that("should stay while the step's end isn't heard", select(2, recnotes.follow(said, 2, "caches keep")) == false)
+check.that("should move on when the step's last words are heard", recnotes.follow(said, 2, "so caches keep answers close") == 3)
+check.that("should pass a heading to the first line", recnotes.follow(said, 1, "answers close") == 3)
+check.that("should jump to a skipped line by its first words", recnotes.follow(said, 2, "finally ship it") == 4)
+check.that("should stay on the last step", recnotes.follow(said, 4, "to users") == 4)
+check.that("should not move on nothing heard", select(2, recnotes.follow(said, 2, "")) == false)
+
 check.finish()

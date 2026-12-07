@@ -6,6 +6,7 @@
 -- obsws.lua holds the protocol; omv record setup makes the scenes.
 
 local obsws = require("obsws")
+local recording = require("recording")
 
 local recorder = { name = "obs", extension = "mp4" }
 
@@ -257,8 +258,9 @@ end
 
 -- omv record setup: omv's scene collection and profile, the canvas, and the scenes Screen,
 -- Screen + camera, Slides + camera and Camera with the stage's display, the camera and the mic.
--- stage is the hs.screen to record. done(ok, problem).
-function recorder.setup(list, stage, done)
+-- stage is the hs.screen to record, aspect the workflow's: the Stage is cropped to it below the
+-- menu bar and the notch. done(ok, problem).
+function recorder.setup(list, stage, aspect, done)
   recorder.configure(list)
   flow(function(call)
     local collections = call("GetSceneCollectionList").data.sceneCollections
@@ -276,11 +278,28 @@ function recorder.setup(list, stage, done)
     local function haveInput(name) return findIn(inputs, "inputName", name) end
     local stageSettings = { type = 0 }
     if stage and stage.getUUID then stageSettings.display_uuid = stage:getUUID() end
+    local stageCrop = {}
+    if stage then
+      local full, area = stage:fullFrame(), stage:frame()
+      local mode = stage:currentMode() or {}
+      stageCrop = obsws.cropFor({ x = full.x, y = full.y, w = full.w, h = full.h },
+        recording.fitFrame({ x = area.x, y = area.y, w = area.w, h = area.h }, aspect), mode.scale or 1)
+    end
     for _, scene in ipairs(obsws.SCENES) do
       if not findIn(scenes, "sceneName", scene.name) then call("CreateScene", { sceneName = scene.name }) end
       local items = call("GetSceneItemList", { sceneName = scene.name }).data.sceneItems or {}
       for _, source in ipairs(scene.sources) do
         local inputName = source == "Camera (corner)" and "Camera" or source
+        -- The Stage already there gets the crop again, for a new screen or aspect.
+        if source == "Stage" and stage then
+          for _, item in ipairs(items) do
+            if item.sourceName == "Stage" then
+              local transform = { boundsType = "OBS_BOUNDS_SCALE_INNER", boundsWidth = width, boundsHeight = height, positionX = 0, positionY = 0, alignment = 5 }
+              for key, value in pairs(stageCrop) do transform[key] = value end
+              call("SetSceneItemTransform", { sceneName = scene.name, sceneItemId = item.sceneItemId, sceneItemTransform = transform })
+            end
+          end
+        end
         if not findIn(items, "sourceName", inputName) then
           local read
           if haveInput(inputName) then
@@ -297,6 +316,9 @@ function recorder.setup(list, stage, done)
           if read.ok and read.data.sceneItemId then
             local transform = source == "Camera (corner)" and obsws.cornerTransform(width, height)
               or { boundsType = "OBS_BOUNDS_SCALE_INNER", boundsWidth = width, boundsHeight = height, positionX = 0, positionY = 0, alignment = 5 }
+            if source == "Stage" and stage then
+              for key, value in pairs(stageCrop) do transform[key] = value end
+            end
             call("SetSceneItemTransform", { sceneName = scene.name, sceneItemId = read.data.sceneItemId, sceneItemTransform = transform })
           end
         end

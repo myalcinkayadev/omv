@@ -503,7 +503,7 @@ The keys exist only while a workflow is on, and `[keys]` changes any of them; a 
 | `live` | Teaching live on a call: the desk and the notes, nothing recorded | — |
 | `voice-sample` | Reading omv's script aloud, to clone your voice from | macOS's screencapture |
 
-**Your own workflows,** in `~/.config/omv/recording`. **Edit workflows…** in the Record card writes a commented one to start from. Lines above any section apply to every workflow; a `[workflow NAME]` section with one of omv's names changes that workflow, and a new name adds one, starting from another with `like =`.
+**Your own workflows,** in `~/.config/omv/recording`. **Edit workflows…** in the Record card lists the workflows: pick one, and Left and Right change its recorder, stage, aspect, takes, countdown, font size, bar, notes and voice, each saved to the file at once. **Open the file…** there writes a commented one to start from. Lines above any section apply to every workflow; a `[workflow NAME]` section with one of omv's names changes that workflow, and a new name adds one, starting from another with `like =`.
 
 ```ini
 folder    = ~/Course/{lesson}       # where takes go; {lesson}, {workflow} and {date}
@@ -535,13 +535,15 @@ engine    = chatterbox              # or elevenlabs, personal-voice
 languages = tr-TR, en-US            # the first is for captions and your voice
 ```
 
-Every setting: `like`, `recorder` (obs, mac, app, none), `stage`, `aspect`, `fit`, `takes` (files, marks, off), `countdown` (0–10), `folder`, `scrapped` (keep, delete), `dnd`, `music` (pause, leave), `notices` (hold, leave), `hide`, `hide workspaces`, `bar` (hidden, dot, leave), `font size`, `notes` (a Markdown file, presenter, off), `notes on`, `notes at` (top, bottom), `notes lines`, `notes size`, `mirror`, `voice` (me, clone), `after`, `open in`, `run`, `scene`, `scene 1`–`scene 4` and `camera on`. `omv doctor` names a line it can't read. Saved, the file is read when the next workflow starts.
+Every setting: `like`, `recorder` (obs, mac, app, none), `stage`, `aspect`, `fit`, `takes` (files, marks, off), `countdown` (0–10), `folder`, `scrapped` (keep, delete), `dnd`, `music` (pause, leave), `notices` (hold, leave), `hide`, `hide workspaces`, `bar` (hidden, dot, leave), `font size`, `notes` (a Markdown file, presenter, off), `notes on`, `notes at` (top, bottom), `notes follow` (keys, voice), `notes lines`, `notes size`, `mirror`, `voice` (me, clone), `after`, `open in`, `run`, `scene`, `scene 1`–`scene 4` and `camera on`. `omv doctor` names a line it can't read. Saved, the file is read when the next workflow starts.
 
 **Takes.** `takes = files`, the default, makes `take-01`, `take-02` … in the lesson's folder; a lesson continued another day carries on from the highest number, scrapped ones included. `takes = marks` records one long file instead, and Ctrl+Option+X marks a retake in it, for tools that cut retakes for you, such as Descript or Gling. Each take's marks are in a `.marks` file beside it.
 
-**Notes.** `notes` names a lesson's Markdown file: headings, sentences and list items become steps, shown a few at a time in a strip at the top of the `notes on` screen, under the camera, or at its bottom. Saved in an editor, it changes at once. `mirror = on` flips it for a mirror-glass prompter. Put the notes on a screen that isn't recorded: macOS 15.4 and later no longer keep a window out of a screen recording when it asks, so a strip on the stage would be recorded.
+**Notes.** `notes` names a lesson's Markdown file: headings, sentences and list items become steps, shown a few at a time in a strip at the top of the `notes on` screen, under the camera, or at its bottom. Saved in an editor, it changes at once. `notes follow = voice` moves them on as you speak, through dictation's speech model on the Mac: once the end of a line is heard, the next one comes up, and a line you skip is caught up by its first words; Ctrl+Option+N and P still work. It listens only while a take records, in `[voice]`'s first language. `mirror = on` flips it for a mirror-glass prompter. Put the notes on a screen that isn't recorded: macOS 15.4 and later no longer keep a window out of a screen recording when it asks, so a strip on the stage would be recorded.
 
-**OBS.** `omv record setup` installs OBS and ffmpeg when they're missing, then opens OBS with omv's scene collection and profile and makes the scenes Screen, Screen + camera, Slides + camera and Camera, with the stage's display, your camera and the mic, on a 1920×1080 canvas at 30 fps. omv opens OBS with a WebSocket password of its own, kept in `~/.local/state/omv/obs-password`, so nothing has to be copied from OBS's settings; if you start OBS yourself with a password, put it under `[obs]` as `password =`. Choose Apple VT H.264 or HEVC as OBS's encoder, so recording leaves the CPU almost free. A take is OBS's recording, renamed to the take's name when it stops; marks also become OBS chapters in Hybrid MP4.
+**The bar.** `bar = hidden` hides SketchyBar while the workflow is on. `bar = dot` hides it too, and puts a small dot at the top right of the notes' screen instead, never the stage: red with the take's number while recording, grey with the kept takes between them.
+
+**OBS.** `omv record setup` installs OBS and ffmpeg when they're missing, then opens OBS with omv's scene collection and profile and makes the scenes Screen, Screen + camera, Slides + camera and Camera, with the stage's display, your camera and the mic, on a 1920×1080 canvas at 30 fps. The Stage is cropped to the workflow's `aspect` below the menu bar and the notch, so a laptop's 16:9 fills the canvas without black bars; run setup again after changing the stage or aspect. omv opens OBS with a WebSocket password of its own, kept in `~/.local/state/omv/obs-password`, so nothing has to be copied from OBS's settings; if you start OBS yourself with a password, put it under `[obs]` as `password =`. Choose Apple VT H.264 or HEVC as OBS's encoder, so recording leaves the CPU almost free. A take is OBS's recording, renamed to the take's name when it stops; marks also become OBS chapters in Hybrid MP4.
 
 **After steps,** in the order they run, whatever order they're written in. They run in the background at low priority when the workflow stops, and never change a take: each writes beside the takes, named after the lesson.
 
@@ -565,6 +567,28 @@ Every setting: `like`, `recorder` (obs, mac, app, none), `stage`, `aspect`, `fit
 - **Fix a line:** Option+Space, then **Fix a line**, lists the last lesson's takes. Pick one, then the line it says, and type what it should say: the words are said in your voice where the old ones were, fitted to their length, and the take's original goes to `originals/`. It suits takes where your face isn't on screen, since lips won't match.
 - **Narration:** `voice = clone` in a workflow records without the mic, and each kept take is narrated from the notes it covered.
 - Course platforms have rules on AI voices: Udemy, for one, asks for disclosure of cloned voices in other-language versions. Check yours.
+
+**Your own steps, in Lua.** `~/.config/omv/hammerspoon.lua` can act on what happens while recording, through `omvRecording.on(event, function(info) … end)`:
+
+```lua
+omvRecording.on("take-kept", function(info)
+  hs.execute("cp " .. string.format("%q", info.file) .. " /Volumes/Backup/", true)
+end)
+omvRecording.on("after-done", function(info)
+  if info.ok then hs.urlevent.openURL("https://studio.youtube.com") end
+end)
+```
+
+| Event | `info` |
+|---|---|
+| `begin` | `workflow`, `lesson`, `folder` |
+| `take-started` | `take`, `file` |
+| `take-kept`, `take-scrapped` | `take`, `file` |
+| `mark` | `at` (seconds into the take), `kind` (mark or retake) |
+| `leave` | `workflow`, `lesson`, `folder`, `kept` |
+| `after-done` | `folder`, `ok`, `message` |
+
+`omvRecording.command({ "retake" })` does what `omv record retake` does, and `omvRecording.isOn()` says whether a workflow is on. An error in a listener shows as an alert and the recording goes on.
 
 ## Meeting mode
 

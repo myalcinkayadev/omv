@@ -288,6 +288,8 @@ if meetingMode then omvToggleMeetingMode = later(meetingMode.toggle) end
 -- omv record's words, such as { "code", "03 Caching" } or { "retake" }.
 if recordingMode then
   omvRecord = function(words) hs.timer.doAfter(0, function() recordingMode.command(words) end) end
+  -- For ~/.config/omv/hammerspoon.lua: omvRecording.on("take-kept", function(info) … end).
+  omvRecording = { on = recordingMode.on, command = omvRecord, events = recordingMode.EVENTS, isOn = recordingMode.isOn }
 end
 if pullRequests then omvTogglePrs = later(pullRequests.toggle) end
 if checks then

@@ -67,6 +67,19 @@ function obsws.cornerTransform(width, height)
     boundsWidth = w, boundsHeight = h, boundsAlignment = 0, alignment = 5 }
 end
 
+-- The crop, in the screen capture's pixels, that leaves area of the screen full: both in
+-- points, scale the screen's pixels a point. The stage's 16:9 below the notch fills the canvas.
+function obsws.cropFor(full, area, scale)
+  scale = scale or 1
+  local function pixels(points) return math.max(0, math.floor(points * scale + 0.5)) end
+  return {
+    cropLeft = pixels(area.x - full.x),
+    cropTop = pixels(area.y - full.y),
+    cropRight = pixels((full.x + full.w) - (area.x + area.w)),
+    cropBottom = pixels((full.y + full.h) - (area.y + area.h)),
+  }
+end
+
 -- A new password for OBS's WebSocket server: 24 letters and digits from bytes.
 function obsws.password(bytes)
   local alphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
