@@ -9,6 +9,8 @@
 //   dictate wave <x> <y> <w> <low> <mid> <high> [seconds]  a still wave there, 10 s unless given
 //   dictate file <audio> <locale>         transcribes a recorded file, for captions: prints
 //                                         segment<tab>start<tab>end<tab>text, seconds from its start
+//   dictate level                         only the mic's level, level<tab>dB ten times a second,
+//                                         for the recording workflows' meter; ends on stop
 //   dictate selftest                      checks the wave's rules
 // engine is transcriber (SpeechTranscriber) or dictation (DictationTranscriber, more languages).
 // While listening it prints, one per line: progress<tab>N while a model downloads, ready once
@@ -648,6 +650,34 @@ if mode == "locales" {
     }
     leave(0)
   }
+} else if mode == "level" {
+  // The mic's level alone, level<tab>dB ten times a second after ready, with no speech model:
+  // the recording workflows' meter and mic check. microphone<tab>name says which mic. Ends when
+  // stdin says stop or cancel, or closes.
+  guard await AVCaptureDevice.requestAccess(for: .audio) else { emit("problem", "no-microphone"); exit(1) }
+  let engine = AVAudioEngine()
+  let node = engine.inputNode
+  let micFormat = node.outputFormat(forBus: 0)
+  guard micFormat.channelCount > 0 else { emit("problem", "no-input"); exit(1) }
+  var lastLevel = Date.distantPast
+  node.installTap(onBus: 0, bufferSize: 2048, format: micFormat) { buffer, _ in
+    guard Date().timeIntervalSince(lastLevel) >= 0.1, let samples = buffer.floatChannelData?[0] else { return }
+    let count = Int(buffer.frameLength)
+    var sum: Float = 0
+    for index in 0..<count { sum += samples[index] * samples[index] }
+    emit("level", String(format: "%.1f", decibels((sum / Float(max(count, 1))).squareRoot())))
+    lastLevel = Date()
+  }
+  do { try engine.start() } catch { emit("problem", "no-input"); exit(1) }
+  if let device = AVCaptureDevice.default(for: .audio) { emit("microphone", device.localizedName) }
+  emit("ready")
+  DispatchQueue.global().async {
+    while let line = readLine() {
+      if line == "stop" || line == "cancel" { exit(0) }
+    }
+    exit(0)
+  }
+  while true { try? await Task.sleep(nanoseconds: 1_000_000_000) }
 } else if mode == "file" && arguments.count > 3 {
   do {
     try await transcribeFile(arguments[2], arguments[3])
@@ -666,6 +696,6 @@ if mode == "locales" {
     exit(1)
   }
 } else {
-  FileHandle.standardError.write("usage: dictate locales | install <locale> <engine> | listen <locale> <engine> [words] | file <audio> <locale> | wave <x> <y> <w> <low> <mid> <high> [seconds] | selftest\n".data(using: .utf8)!)
+  FileHandle.standardError.write("usage: dictate locales | install <locale> <engine> | listen <locale> <engine> [words] | file <audio> <locale> | level | wave <x> <y> <w> <low> <mid> <high> [seconds] | selftest\n".data(using: .utf8)!)
   exit(2)
 }

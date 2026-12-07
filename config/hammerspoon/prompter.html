@@ -19,7 +19,7 @@
   .line { margin: 0 0 0.55em; line-height: 1.22; color: #6b6b6b; text-align: center; }
   .line.heading { font-weight: 700; color: #8a8a8a; }
   .line.current { color: #fff; }
-  .line.past { color: #3a3a3a; }
+  .line.past { color: #4a4a4a; }
   #status { position: fixed; top: calc(env(safe-area-inset-top) + 8px); right: 14px; font-size: 15px; color: #888;
     display: flex; align-items: center; gap: 6px; }
   #status .dot { width: 10px; height: 10px; border-radius: 50%; background: #666; }
@@ -28,8 +28,17 @@
   #place { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 14px; font-size: 13px; color: #555; }
   #count { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; font-size: 40vw;
     font-weight: 700; color: #fff; background: rgba(0,0,0,0.6); }
-  #warn { position: fixed; top: calc(env(safe-area-inset-top) + 40px); left: 12px; right: 12px; display: none;
+  #warn { position: fixed; top: calc(env(safe-area-inset-top) + 50px); left: 12px; right: 12px; display: none;
     padding: 10px 14px; border-radius: 12px; background: #8c4d00; color: #fff; font-size: 18px; text-align: center; }
+  #warn.problem { background: #9a1f1a; }
+  #meter { position: fixed; top: calc(env(safe-area-inset-top) + 34px); right: 14px; width: 70px; height: 6px;
+    border-radius: 3px; background: rgba(255,255,255,0.15); display: none; overflow: hidden; }
+  #meter div { height: 100%; width: 0; background: #4cd964; transition: width 0.15s linear; }
+  #meter.room div { background: #777; }
+  #meter.loud div { background: #ffb340; }
+  #keys { position: fixed; bottom: 0; left: 0; right: 0; padding: 8px 8px calc(env(safe-area-inset-bottom) + 6px); text-align: center;
+    color: #5a5a5a; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #000; }
+  #keys:empty { display: none; }
   #waiting { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 16px); left: 0; right: 0; text-align: center;
     color: #777; font-size: 14px; display: none; }
 </style>
@@ -38,7 +47,9 @@
 <div id="stage"><div id="lines"></div></div>
 <div id="place"></div>
 <div id="status"><span class="dot"></span><span id="take"></span></div>
+<div id="meter"><div></div></div>
 <div id="warn"></div>
+<div id="keys"></div>
 <div id="count"></div>
 <div id="waiting">Waiting for the Mac…</div>
 <script>
@@ -50,6 +61,7 @@ let version = 0, state = null, failures = 0, scale = Number(localStorage.getItem
 function render() {
   if (!state) return;
   document.body.classList.toggle("mirror", state.mirror);
+  document.getElementById("keys").textContent = state.keys || "";
   const size = Math.round(state.size * scale);
   linesBox.replaceChildren();
   let current = null, seenCurrent = false;
@@ -77,7 +89,10 @@ function render() {
   if (state.at !== "top" && current) {
     const next = current.nextElementSibling;
     const below = current.offsetHeight + (next ? next.offsetHeight : 0);
-    top = Math.max(height * 0.1, height * 0.95 - below);
+    // Above the keys' line, when it shows.
+    const keys = document.getElementById("keys");
+    const floor = height - (state.keys ? keys.offsetHeight + 14 : 0) - height * 0.04;
+    top = Math.max(height * 0.1, floor - below);
   }
   const offset = top - (current ? current.offsetTop : 0);
   linesBox.style.transform = "translateY(" + offset + "px)";
@@ -86,9 +101,20 @@ function render() {
   status.classList.toggle("recording", state.phase === "recording");
   document.getElementById("take").textContent =
     state.phase === "recording" ? "take " + state.take : (state.phase === "off" ? "off" : state.kept + " kept");
+  // A problem stays until it's dealt with on the Mac; a warning comes and goes.
   const warn = document.getElementById("warn");
-  warn.style.display = state.warning ? "block" : "none";
-  warn.textContent = state.warning ? "⚠ " + state.warning : "";
+  const notice = state.problem || state.warning;
+  warn.classList.toggle("problem", Boolean(state.problem));
+  warn.style.display = notice ? "block" : "none";
+  warn.textContent = notice ? "⚠ " + notice : "";
+  const meter = document.getElementById("meter");
+  const level = typeof state.level === "number" ? state.level : null;
+  meter.style.display = level === null ? "none" : "block";
+  if (level !== null) {
+    meter.firstElementChild.style.width = Math.round(level * 100) + "%";
+    meter.classList.toggle("loud", level > 0.95);
+    meter.classList.toggle("room", level <= 0.37);
+  }
   const count = document.getElementById("count");
   count.style.display = state.countdown ? "flex" : "none";
   count.textContent = state.countdown || "";

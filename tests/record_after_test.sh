@@ -116,6 +116,17 @@ asks_your_command_for_the_summary() {
   [ "$description" = "A lesson on caches." ] || fail "description: $description"
 }
 
+tells_its_progress_only_when_asked() {
+  stub_media_tools
+  after join,captions > "$SANDBOX/quiet"
+  grep -q "^progress" "$SANDBOX/quiet" && fail "progress printed by hand: $(cat "$SANDBOX/quiet")"
+  env -i HOME="$HOME_DIR" PATH="$STUB_DIR:$GUARD_DIR:/usr/bin:/bin" CALL_LOG="$CALL_LOG" OMV_STEPS=join,captions OMV_PROGRESS=1 \
+    "$AFTER" "$LESSON" > "$SANDBOX/told"
+  grep -q "^progress	join$" "$SANDBOX/told" || fail "no join progress: $(cat "$SANDBOX/told")"
+  grep -q "^progress	captions 2/2$" "$SANDBOX/told" || fail "no captions progress: $(cat "$SANDBOX/told")"
+  tail -1 "$SANDBOX/told" | grep -q "joined 2 takes" || fail "the notice isn't last: $(tail -1 "$SANDBOX/told")"
+}
+
 run_case 'should join the kept takes in number order, leaving scrapped ones out' joins_kept_takes_in_order
 run_case 'should write chapters from the takes and their marks, without retakes' writes_chapters_from_takes_and_marks
 run_case "should caption each take moved by the takes before it" captions_each_take_moved_by_the_ones_before
@@ -126,4 +137,5 @@ run_case 'should take a thumbnail from the first minutes' takes_a_thumbnail_from
 run_case 'should take the thumbnail at thumbnail at' takes_the_thumbnail_where_asked
 run_case 'should write a description from the chapters and captions' writes_a_description_from_chapters_and_captions
 run_case 'should ask describe with for the summary' asks_your_command_for_the_summary
+run_case 'should tell its progress only when Hammerspoon asks' tells_its_progress_only_when_asked
 finish

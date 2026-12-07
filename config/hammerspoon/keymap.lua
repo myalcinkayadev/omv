@@ -161,7 +161,7 @@ local function searchWords(description)
 end
 
 -- Groups in the order the list shows them. Launchers name their group in init.lua.
-local GROUP_ORDER = { "Windows", "Workspaces", "Monitors", "Layout", "Resize mode", "Apps", "Tools", "Cards", "Other" }
+local GROUP_ORDER = { "Windows", "Workspaces", "Monitors", "Layout", "Resize mode", "Apps", "Tools", "Cards", "Recording", "Other" }
 
 -- A group's mode, when its header already says which mode its keys work in.
 local GROUP_MODES = { ["Resize mode"] = "resize" }

@@ -171,6 +171,16 @@ if recordingMode then
     group = "Tools", run = recordingMode.open, runs = true }
   keys.launchers[#keys.launchers + 1] = { description = "Fix a line of a take in your cloned voice",
     group = "Tools", run = recordingMode.fixLine, runs = true }
+  -- The keys a workflow binds, as ~/.config/omv/recording sets them when Hammerspoon loads.
+  local recordingSettings = require("recording")
+  local recordingKeys = recordingSettings.parse(shell.readText(recordingSettings.PATH)).keys
+  for _, entry in ipairs({ { "keep", "Start a take, or keep it" }, { "retake", "Scrap the take and start it again" },
+    { "mark", "Mark a chapter" }, { "undo", "Bring back the last scrapped take" }, { "next", "Next line of the notes" },
+    { "previous", "Previous line of the notes" }, { "fit", "Fit the window to the stage" }, { "stop", "Stop recording" } }) do
+    keys.launchers[#keys.launchers + 1] = { label = recordingSettings.keyLabel(recordingKeys[entry[1]]),
+      description = entry[2] .. " (while a workflow is on)", group = "Recording",
+      run = function() recordingMode.command({ entry[1] }) end, runs = true }
+  end
 end
 if meetingMode then
   -- No key: it's run from the palette or the key list.

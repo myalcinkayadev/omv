@@ -11,7 +11,8 @@
 # at OMV_THUMBNAIL_AT seconds, or a telling one from the first minutes; description writes
 # OMV_DESCRIPTION_FOR's (youtube or udemy) text from the chapters and captions, its summary by
 # OMV_DESCRIBE_WITH, a command given the prompt on stdin, when set. OMV_COURSE names the
-# course. Prints one line for the notice.
+# course. With OMV_PROGRESS set, prints progress<tab>step lines as it goes, such as "progress<tab>captions 2/5" for
+# the bar, then one line for the notice.
 
 set -uo pipefail
 
@@ -30,6 +31,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 wants() { [[ $steps == *",$1,"* ]]; }
+# Only Hammerspoon, which sets OMV_PROGRESS, reads them; by hand they'd be noise.
+progress() { [ -z "${OMV_PROGRESS:-}" ] || printf 'progress\t%s\n' "$1"; }
 
 # The kept takes in number order, one a line.
 takes=()
@@ -56,7 +59,10 @@ duration() {
 
 if wants narrate; then
   narrated=0
+  index=0
   for take in "${takes[@]}"; do
+    index=$((index + 1))
+    progress "narrate $index/${#takes[@]}"
     notes=${take%.*}.notes
     # A take narrated already has its original in originals/.
     if [ ! -s "$notes" ] || [ -f "$folder/originals/$(basename "$take")" ]; then continue; fi
@@ -77,6 +83,7 @@ done
 
 if wants join; then
   need ffmpeg "Joining takes"
+  progress "join"
   for take in "${takes[@]}"; do
     [ "${take##*.}" = "$extension" ] || { echo "Takes have different kinds of file (.$extension and .${take##*.}); join them in an editor" >&2; exit 1; }
   done
@@ -93,12 +100,14 @@ fi
 
 if wants normalize; then
   need ffmpeg "Normalizing"
+  progress "normalize"
   [ -f "$joined" ] || { echo "normalize works on the joined video; add join before it" >&2; exit 1; }
   ffmpeg -nostdin -v error -y -i "$joined" -map 0 -c copy -c:a aac -b:a 192k -af loudnorm=I=-16:TP=-1.5:LRA=11 "$work/loud.$extension" \
     && mv "$work/loud.$extension" "$joined" && done_steps+=("normalized")
 fi
 
 if wants chapters; then
+  progress "chapters"
   (cd "$HERE" && luajit recording.lua chapters "$work/takes") > "$folder/$lesson chapters.txt"
   if [ -f "$joined" ] && command -v ffmpeg >/dev/null 2>&1; then
     (cd "$HERE" && luajit recording.lua ffmetadata "$work/takes") > "$work/chapters.meta"
@@ -115,6 +124,7 @@ if wants captions; then
   index=0
   for take in "${takes[@]}"; do
     index=$((index + 1))
+    progress "captions $index/${#takes[@]}"
     ffmpeg -nostdin -v error -y -i "$take" -vn -ac 1 -ar 16000 "$work/audio-$index.wav" || continue
     "$HERE/dictate.sh" file "$work/audio-$index.wav" "$language" > "$work/segments-$index" 2>/dev/null \
       || { echo "Couldn't caption $(basename "$take"); is $language's speech model there? omv's Dictation card gets it" >&2; exit 1; }
@@ -126,6 +136,7 @@ if wants captions; then
 fi
 
 if wants cutsilence; then
+  progress "cut silence"
   if command -v auto-editor >/dev/null 2>&1; then
     source_file=$joined
     [ -f "$source_file" ] || source_file=${takes[0]}
@@ -138,6 +149,7 @@ fi
 
 if wants thumbnail; then
   need ffmpeg "Thumbnails"
+  progress "thumbnail"
   source_file=$joined
   [ -f "$source_file" ] || source_file=${takes[0]}
   thumbnail="$folder/$lesson thumbnail.jpg"
@@ -151,6 +163,7 @@ if wants thumbnail; then
 fi
 
 if wants description; then
+  progress "description"
   # Run by hand, the course's settings come from the file.
   if [ -z "${OMV_DESCRIPTION_FOR:-}" ]; then
     { read -r file_course; read -r OMV_DESCRIPTION_FOR; read -r file_describe; } < <(cd "$HERE" && luajit recording.lua course)

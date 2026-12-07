@@ -37,4 +37,7 @@ check.that("should send no lines without notes", #prompter.state({}, 1, { size =
 
 check.that("should send a warning to show", prompter.state({}, 1, { size = 30 }, { warning = "The mic is muted" }).warning == "The mic is muted")
 
+local full = prompter.state({}, 1, { size = 30 }, { problem = "OBS stopped", level = 0.5, keys = "⌃⌥R keep" })
+check.that("should send a problem, the meter and the keys", full.problem == "OBS stopped" and full.level == 0.5 and full.keys == "⌃⌥R keep")
+
 check.finish()

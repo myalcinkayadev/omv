@@ -13,6 +13,7 @@ local index = 1
 local options = {}
 local watcher = nil
 local path = nil
+local footer = nil
 
 local WIDTH_SHARE = 0.62
 local PADDING = 18
@@ -53,6 +54,13 @@ local function draw()
       frame = { x = PADDING, y = y, w = frame.w - 2 * PADDING, h = lineHeight * 2 },
     }
     y = y + (position == 1 and lineHeight * 2 or lineHeight)
+  end
+  -- The recording keys, so they're in sight while you read, at the left of the place.
+  if footer then
+    elements[#elements + 1] = {
+      type = "text", text = hs.styledtext.new(footer, { font = { size = 11 }, color = { white = 0.55, alpha = 1 }, paragraphStyle = { alignment = "left" } }),
+      frame = { x = PADDING, y = frame.h - 20, w = frame.w - 2 * PADDING - 60, h = 16 },
+    }
   end
   local counter = (#steps > 0) and (index .. " / " .. #steps) or ""
   elements[#elements + 1] = {
@@ -100,8 +108,15 @@ function strip.show(file, screen, workflow, onStage)
   return true
 end
 
+-- A line under the notes, such as the recording keys; nil takes it away.
+function strip.setFooter(text)
+  footer = text
+  draw()
+end
+
 function strip.hide()
   strip.onChange = nil
+  footer = nil
   if watcher then watcher:stop() end
   if canvas then canvas:delete() end
   watcher, canvas = nil, nil

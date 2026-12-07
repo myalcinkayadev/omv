@@ -74,6 +74,9 @@ function prompter.state(steps, index, settings, status, version)
     kept = status.kept or 0,
     countdown = status.countdown,
     warning = status.warning,
+    problem = status.problem,
+    level = status.level,
+    keys = status.keys,
   }
 end
 

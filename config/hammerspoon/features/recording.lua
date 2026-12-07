@@ -43,6 +43,12 @@ local phone = nil
 local stageScreen
 local dot = nil
 local follower = nil
+local meterHelper = nil
+local meterTimer = nil
+local problemText = nil
+local problemCanvas = nil
+local afterProgress = nil
+local showWarning
 
 -- Events for ~/.config/omv/hammerspoon.lua: omvRecording.on("take-kept", function(info) … end).
 -- begin { workflow, lesson, folder }, take-started { take, file }, take-kept { take, file },
@@ -102,30 +108,47 @@ local function mkdir(path)
   os.execute("/bin/mkdir -p " .. quote(path))
 end
 
--- bar = dot: the bar is hidden on every screen, and a small dot on the notes' screen, never
--- the stage, says the take: red while recording.
+-- The pill at the top right of the notes' screen, never the stage, while a workflow is on and
+-- the bar is hidden or a dot: the take, red while recording, and the mic's meter while it's
+-- heard.
+local METER_WIDTH = 46
+
 local function showDot()
   local stage = session and stageScreen(session.workflow)
-  if not (session and session.workflow.bar == "dot" and session.notesScreen and session.notesScreen ~= stage) then
+  if not (session and session.workflow.bar ~= "leave" and session.notesScreen and session.notesScreen ~= stage) then
     if dot then dot:delete() end
     dot = nil
     return
   end
   local full = session.notesScreen:fullFrame()
   local recordingNow = session.phase == "recording"
-  local label = recordingNow and tostring(session.take) or (session.phase == "countdown" and "…" or (session.kept .. " kept"))
-  local width = 34 + 8 * #label
+  local label = session.checking and "mic check" or recordingNow and ("take " .. session.take)
+    or (session.phase == "countdown" and "…" or (session.kept .. " kept"))
+  local metering = session.meterLevel ~= nil
+  local width = 34 + 7 * #label + (metering and (METER_WIDTH + 10) or 0)
   if not dot then
     dot = hs.canvas.new({ x = 0, y = 0, w = width, h = 22 })
     dot:level(hs.canvas.windowLevels.overlay)
     dot:behavior({ "canJoinAllSpaces", "stationary" })
   end
   dot:frame({ x = full.x + full.w - width - 10, y = full.y + 5, w = width, h = 22 })
-  dot:replaceElements(
-    { type = "rectangle", action = "fill", roundedRectRadii = { xRadius = 11, yRadius = 11 }, fillColor = { white = 0, alpha = 0.6 } },
+  local elements = {
+    { type = "rectangle", action = "fill", roundedRectRadii = { xRadius = 11, yRadius = 11 }, fillColor = { white = 0, alpha = 0.7 } },
     { type = "circle", action = "fill", center = { x = 13, y = 11 }, radius = 5,
       fillColor = recordingNow and { red = 1, green = 0.33, blue = 0.33 } or { white = 0.7 } },
-    { type = "text", text = label, frame = { x = 24, y = 3, w = width - 26, h = 18 }, textSize = 12, textColor = { white = 1 } })
+    { type = "text", text = label, frame = { x = 24, y = 3, w = 7 * #label + 8, h = 18 }, textSize = 12, textColor = { white = 1 } },
+  }
+  if metering then
+    local x = width - METER_WIDTH - 10
+    local level = session.meterLevel
+    -- Green while you speak, amber when it's near clipping, grey for the room.
+    local color = level > 0.95 and { red = 1, green = 0.7, blue = 0.2 } or (level > recording.meter(recording.VOICE_DB) and { red = 0.3, green = 0.85, blue = 0.4 } or { white = 0.55 })
+    elements[#elements + 1] = { type = "rectangle", action = "fill", frame = { x = x, y = 8, w = METER_WIDTH, h = 6 },
+      roundedRectRadii = { xRadius = 3, yRadius = 3 }, fillColor = { white = 1, alpha = 0.18 } }
+    elements[#elements + 1] = { type = "rectangle", action = "fill", frame = { x = x, y = 8, w = math.max(2, math.floor(METER_WIDTH * level)), h = 6 },
+      roundedRectRadii = { xRadius = 3, yRadius = 3 }, fillColor = color }
+  end
+  dot:replaceElements(elements)
   dot:show()
 end
 
@@ -133,20 +156,56 @@ end
 local function pushPhone()
   if not (phone and session and session.phone and feature.notes) then return end
   phone.update(feature.notes.steps(), feature.notes.line(),
-    { phase = session.phase, take = session.take, kept = session.kept, countdown = session.countingDown, warning = session.warning })
+    { phase = session.phase, take = session.take, kept = session.kept, countdown = session.countingDown, warning = session.warning,
+      problem = problemText, level = session.meterLevel, keys = recording.keyStrip(session.list.keys) })
 end
 
+-- The bar's item: the take while a workflow is on, else a problem not yet dismissed, else the
+-- after steps' progress.
 local function showBar()
   showDot()
   pushPhone()
   local text = recording.barText(session and {
     workflow = session.workflow.name, phase = session.phase, take = session.take, kept = session.kept,
   } or nil)
+  local color = (session and session.phase == "recording") and "0xffff5555" or "0xffffffff"
+  if not session and problemText then text, color = "⚠ " .. problemText:sub(1, 40), "0xffffaa33"
+  elseif not session and afterProgress then text = afterProgress end
   hs.task.new(shell.SKETCHYBAR, nil, {
-    "--set", "take", "drawing=" .. (text and "on" or "off"), "label=" .. (text or ""),
-    "icon.color=" .. ((session and session.phase == "recording") and "0xffff5555" or "0xffffffff"),
+    "--set", "take", "drawing=" .. (text and "on" or "off"), "label=" .. (text or ""), "icon.color=" .. color,
   }):start()
 end
+
+-- A problem that stays until it's clicked away or the next take starts: on the notes' screen
+-- (or the main one without a workflow), on the phone and in the bar. Short-lived alerts are
+-- for news; a problem is for what stops a recording.
+local function clearProblem()
+  if problemCanvas then problemCanvas:delete() end
+  problemCanvas, problemText = nil, nil
+  showBar()
+end
+
+local function showProblem(text)
+  clearProblem()
+  problemText = text
+  local stage = session and stageScreen(session.workflow)
+  local screen = session and session.notesScreen ~= stage and session.notesScreen or hs.screen.primaryScreen()
+  local frame = screen:frame()
+  local width = math.min(620, frame.w - 40)
+  problemCanvas = hs.canvas.new({ x = frame.x + math.floor((frame.w - width) / 2), y = frame.y + 40, w = width, h = 64 })
+  problemCanvas:level(hs.canvas.windowLevels.overlay)
+  problemCanvas:behavior({ "canJoinAllSpaces", "stationary" })
+  problemCanvas:replaceElements(
+    { type = "rectangle", action = "fill", roundedRectRadii = { xRadius = 12, yRadius = 12 }, fillColor = { red = 0.6, green = 0.12, blue = 0.1, alpha = 0.95 } },
+    { type = "text", text = "⚠ " .. text, frame = { x = 16, y = 9, w = width - 32, h = 34 }, textSize = 15, textColor = { white = 1 } },
+    { type = "text", text = "Click to dismiss", frame = { x = 16, y = 42, w = width - 32, h = 16 }, textSize = 11, textColor = { white = 1, alpha = 0.7 } })
+  problemCanvas:canvasMouseEvents(true)
+  problemCanvas:clickActivating(false)
+  problemCanvas:mouseCallback(function() clearProblem() end)
+  problemCanvas:show()
+  showBar()
+end
+feature.showProblem = showProblem
 
 -- The screen the workflow records, among the screens plugged in, or the main one.
 function stageScreen(workflow)
@@ -227,10 +286,7 @@ local function startFollow()
     for line in own.buffer:gmatch("([^\n]*)\n") do
       local text = line:match("^partial\t(.*)$")
       local message = dictation.parse(line)
-      if message and message.kind == "level" and message.level and session
-        and dictation.isVoice(dictation.levelOf(message.level)) then
-        session.lastVoice = hs.timer.secondsSinceEpoch()
-      end
+      if message and message.kind == "level" and message.level then onLevel(message.level) end
       if text then
         if #text < own.from then own.from = 0 end
         local at, moved = recnotes.follow(feature.notes.steps(), feature.notes.line(), text:sub(own.from + 1))
@@ -249,6 +305,115 @@ local function startFollow()
   own.task:start()
 end
 
+-- The mic's level, from whichever hears it: OBS's meter, the notes following your voice, or a
+-- small helper that only reads the level. Heard levels keep lastVoice for the silence check.
+local function onLevel(db)
+  if not session or not db then return end
+  local now = hs.timer.secondsSinceEpoch()
+  session.levelDb, session.levelAt = db, now
+  session.peakDb = math.max(session.peakDb or -120, db)
+  if db >= recording.VOICE_DB then session.lastVoice = now end
+end
+feature.onLevel = onLevel
+
+local function stopMeterHelper()
+  local ending = meterHelper
+  meterHelper = nil
+  if not ending then return end
+  ownmic.set("recording-meter", false)
+  if ending.task and ending.task:isRunning() then
+    ending.task:setInput("stop\n")
+    hs.timer.doAfter(1, function() if ending.task and ending.task:isRunning() then ending.task:terminate() end end)
+  end
+end
+
+local function startMeterHelper()
+  if meterHelper then return end
+  local own = { buffer = "" }
+  meterHelper = own
+  own.task = hs.task.new(DICTATE, function()
+    own.task = nil
+    if meterHelper == own then meterHelper = nil end
+  end, function(_, out)
+    if meterHelper ~= own then return true end
+    own.buffer = own.buffer .. (out or "")
+    for line in own.buffer:gmatch("([^\n]*)\n") do
+      local db = tonumber(line:match("^level\t(%S+)$") or "")
+      if db then onLevel(db) end
+      local name = line:match("^microphone\t(.+)$")
+      if name and session then session.micName = name end
+    end
+    own.buffer = own.buffer:match("([^\n]*)$") or ""
+    return true
+  end, { "level" })
+  ownmic.set("recording-meter", true)
+  own.task:start()
+end
+
+local function stopMeter()
+  stopMeterHelper()
+  if meterTimer then meterTimer:stop() end
+  meterTimer = nil
+  if session then
+    session.metering, session.meterLevel, session.levelDb = false, nil, nil
+    showDot()
+    pushPhone()
+  end
+end
+
+-- Starts the meter: nothing more to run when OBS or the notes following already hear the mic.
+local function startMeter()
+  if not session then return end
+  session.metering = true
+  if not (session.recorder.hearsMic and session.phase == "recording") and not follower then startMeterHelper() end
+  if meterTimer then return end
+  local shownStep = nil
+  meterTimer = hs.timer.doEvery(0.2, function()
+    if not session or not session.metering then return end
+    local now = hs.timer.secondsSinceEpoch()
+    if session.recorder.level and session.recorder.levelAt and now - session.recorder.levelAt < 1 then onLevel(session.recorder.level) end
+    local fresh = session.levelAt and now - session.levelAt < 1
+    session.meterLevel = fresh and recording.meter(session.levelDb) or 0
+    showDot()
+    -- The phone only hears of a change it can show, a tenth at a time.
+    local step = math.floor(session.meterLevel * 10)
+    if step ~= shownStep then
+      shownStep = step
+      pushPhone()
+    end
+  end)
+end
+
+-- Before the first take: say a few words and the meter shows whether the mic hears you.
+local MIC_CHECK_SECONDS = 4
+
+local function micCheck()
+  if not session then return end
+  local workflow = session.workflow
+  if not workflow.micCheck or workflow.voice == "clone" or workflow.recorder == "app" or workflow.recorder == "none" then return end
+  local device = hs.audiodevice.defaultInputDevice()
+  local name = device and device:name() or "the mic"
+  if device and device:inputMuted() then return showProblem(name .. " is muted; unmute it before recording") end
+  session.checking, session.peakDb = true, nil
+  startMeter()
+  local screen = session.notesScreen ~= stageScreen(workflow) and session.notesScreen or nil
+  if screen then hs.alert.show("Mic check: say a few words · " .. name, {}, screen, MIC_CHECK_SECONDS - 0.5) end
+  hs.timer.doAfter(MIC_CHECK_SECONDS, function()
+    if not session or not session.checking then return end
+    session.checking = false
+    local verdict = recording.micCheck(session.peakDb)
+    if session.phase ~= "recording" then stopMeter() end
+    if verdict == "ok" then
+      if screen then hs.alert.show("Mic OK · " .. name, {}, screen, 1.2) end
+    elseif verdict == "quiet" then
+      showWarning("The mic is quiet: move closer, or raise its input level in System Settings > Sound")
+    else
+      showProblem("Nothing heard from " .. name .. ": check it's the mic you mean, in System Settings > Sound")
+    end
+    showDot()
+  end)
+end
+
 -- Free space on the volume that holds path, in bytes, or nil.
 local function freeBytes(path)
   local best, free = "", nil
@@ -262,7 +427,7 @@ local function freeBytes(path)
 end
 
 -- A warning on the notes' screen, never the stage, and on the phone.
-local function showWarning(text)
+function showWarning(text)
   if not session then return end
   session.warning = text
   pushPhone()
@@ -298,10 +463,10 @@ local function startHealth()
       freeBytes = freeBytes(session.folder), micWas = session.micWas,
       micName = input and input:name(), micMuted = input and input:inputMuted() or false,
     }
-    -- Silence is only told when something hears the mic: OBS's meter or the notes following.
-    local voiceAt = session.recorder.lastVoice or session.lastVoice
-    local hearing = session.recorder.hearsMic or follower ~= nil
-    if hearing and session.workflow.voice ~= "clone" then sample.silentSeconds = now - math.max(voiceAt or 0, session.started or now) end
+    -- The meter hears the mic: OBS's, the notes following, or the level helper.
+    if session.metering and session.workflow.voice ~= "clone" then
+      sample.silentSeconds = now - math.max(session.lastVoice or 0, session.started or now)
+    end
     local function report(extra)
       if not session then return end
       for key, value in pairs(extra or {}) do sample[key] = value end
@@ -342,11 +507,13 @@ local function startTake()
       if not ok then
         session.phase = "idle"
         showBar()
-        return shell.alert(problem or "Couldn't start the recording", 2)
+        return showProblem(problem or "Couldn't start the recording")
       end
       session.phase, session.started, session.marks, session.path = "recording", hs.timer.secondsSinceEpoch(), {}, path
+      if problemText then clearProblem() end
       showBar()
       startFollow()
+      if session.workflow.voice ~= "clone" then startMeter() end
       startHealth()
       emit("take-started", { take = session.take, file = path })
     end)
@@ -370,6 +537,7 @@ local function stopTake(done)
   if session.phase ~= "recording" then return done(nil) end
   stopFollow()
   stopHealth()
+  stopMeter()
   session.phase = "stopping"
   local marks = session.marks
   session.recorder.stop(function(file)
@@ -429,6 +597,38 @@ local function retake()
   end)
 end
 
+-- Brings back the newest scrapped take: Ctrl+Option+Z, for a retake pressed by mistake. A
+-- retake's countdown is stopped first, so the take you scrapped is the newest again.
+local function bringBack(folder, name)
+  local scrapped = folder .. "/scrapped/" .. name
+  local marks = scrapped:gsub("%.%w+$", ".marks")
+  if not os.rename(scrapped, folder .. "/" .. name) then return false end
+  os.rename(marks, folder .. "/" .. marks:match("[^/]+$"))
+  return true
+end
+feature.bringBack = bringBack
+
+local function undo()
+  if not session then return end
+  if session.phase == "recording" or session.phase == "stopping" then
+    return shell.alert("Keep or stop this take first; then " .. recording.keyLabel(session.list.keys.undo) .. " brings the scrapped one back", 2)
+  end
+  if countdownTimer then
+    countdownTimer:stop()
+    countdownTimer = nil
+    session.countingDown = nil
+    session.phase = "idle"
+  end
+  if session.workflow.scrapped == "delete" then return shell.alert("This workflow deletes scrapped takes; scrapped = keep keeps them", 2) end
+  local name = recording.lastScrapped(listFolder(session.folder .. "/scrapped"))
+  if not name then return shell.alert("No scrapped take to bring back", 1.2) end
+  if bringBack(session.folder, name) then
+    session.kept = session.kept + 1
+    shell.alert("Brought back " .. name, 1.4)
+  end
+  showBar()
+end
+
 local function mark()
   if not session or session.phase ~= "recording" then return end
   session.marks[#session.marks + 1] = { at = elapsed(), kind = "mark", title = feature.notes and session.notesShown and feature.notes.heading() or nil }
@@ -467,6 +667,7 @@ local ACTIONS = {
   retake = retake,
   mark = mark,
   stop = function() feature.leave() end,
+  undo = undo,
   next = function() notesCall("next") end,
   previous = function() notesCall("previous") end,
   fit = fit,
@@ -642,11 +843,13 @@ function feature.begin(name, lesson)
     end)
   end)
   recorder.prepare(workflow, function(ready, reason)
-    if not ready then shell.alert(reason or "The recorder isn't ready", 3) end
+    if not ready then showProblem(reason or "The recorder isn't ready") end
   end)
   showBar()
   emit("begin", { workflow = workflow.name, lesson = lesson, folder = session.folder })
   shell.alert(workflow.name .. " · " .. lesson .. " · " .. recording.keyLabel(list.keys.keep) .. " records", 2)
+  if feature.notes and session.notesShown and feature.notes.setFooter then feature.notes.setFooter(recording.keyStrip(list.keys)) end
+  hs.timer.doAfter(0.5, micCheck)
 end
 
 -- Turns the workflow off: stops a take (and keeps it), puts the desk back, and runs the after
@@ -656,6 +859,7 @@ function feature.leave()
   local ending = session
   stopTake(function(file)
     if file then ending.kept = ending.kept + 1 end
+    stopMeter()
     unbindKeys()
     if ending.notesShown and feature.notes then feature.notes.hide() end
     if ending.phone and phone then phone.stop() end
@@ -737,6 +941,7 @@ local function learnTakes(folder, takes, language, changed)
 end
 
 local REVIEW_FOOTER = { { key = "Space", text = "play" }, { key = "⌫", text = "scrap" }, { key = "Enter", text = "on Done, join" }, { key = "Esc", text = "later" } }
+feature.REVIEW_FOOTER = REVIEW_FOOTER
 
 function feature.review(folder, workflow, list, selected)
   local takes = recording.keptTakes(listFolder(folder))
@@ -750,6 +955,10 @@ function feature.review(folder, workflow, list, selected)
   local rows = { { id = "-done", icon = "󰄬", tone = "ok", label = "Done",
     hint = #steps > 0 and table.concat(steps, ", ") or "no after steps" } }
   for _, row in ipairs(recording.reviewRows(takes, lengths, first)) do rows[#rows + 1] = row end
+  local scrapped = recording.keptTakes(listFolder(folder .. "/scrapped"))
+  if #scrapped > 0 then
+    rows[#rows + 1] = { id = "-scrapped", icon = "󰩹", tone = "muted", label = "Scrapped (" .. #scrapped .. ")…", hint = "bring one back" }
+  end
   local screen = { prompt = "Takes of " .. folder:match("[^/]+$") .. "…", rows = rows, space = true, clearable = true,
     footer = REVIEW_FOOTER, selected = selected }
   local frame = shell.centered(shell.LIST_WIDTH, shell.listHeight(#rows, shell.LIST_VISIBLE_ROWS) + 30)
@@ -769,7 +978,8 @@ function feature.review(folder, workflow, list, selected)
       feature.after(folder, workflow, list)
       return shell.alert(table.concat(steps, ", ") .. " running", 1.4)
     end
-    if id == "-done" or id == "" then return end
+    if id == "-scrapped" and message.type == "choose" then return feature.reviewScrapped(folder, workflow, list) end
+    if id == "-done" or id == "-scrapped" or id == "" then return end
     if message.type == "space" or message.type == "choose" then return playTake(folder .. "/" .. id) end
     if message.type == "clear" then
       local file = folder .. "/" .. id
@@ -784,6 +994,28 @@ function feature.review(folder, workflow, list, selected)
   learnTakes(folder, takes, (list.voice.languages[1] or "en-US"), function()
     if shell.isOpen("recording-review") then feature.review(folder, workflow, list, selected) end
   end)
+end
+
+-- The scrapped takes: Space plays one, Enter brings it back among the kept.
+function feature.reviewScrapped(folder, workflow, list)
+  local names = recording.keptTakes(listFolder(folder .. "/scrapped"))
+  if #names == 0 then return feature.review(folder, workflow, list) end
+  local rows = {}
+  for index = #names, 1, -1 do
+    rows[#rows + 1] = { id = names[index], icon = "󰩹", label = names[index]:gsub("%.%w+$", ""), hint = "scrapped" }
+  end
+  local back = function() feature.review(folder, workflow, list) end
+  shell.show("recording-review", shell.centered(shell.LIST_WIDTH, shell.listHeight(#rows, shell.LIST_VISIBLE_ROWS) + 30),
+    card.html({ prompt = "Scrapped takes…", rows = rows, space = true,
+      footer = { { key = "Space", text = "play" }, { key = "Enter", text = "bring back" }, { key = "Esc", text = "back" } } }), function(message)
+    local id = message.id or ""
+    if message.type == "space" and id ~= "" then return playTake(folder .. "/scrapped/" .. id) end
+    if message.type == "choose" and id ~= "" then
+      if bringBack(folder, id) then shell.alert("Brought back " .. id, 1.2) end
+      return back()
+    end
+    if message.type == "close" or message.type == "back" then return back() end
+  end, { onEscape = back })
 end
 
 -- omv record review: the last lesson's takes.
@@ -807,11 +1039,38 @@ function feature.after(folder, workflow, list)
     OMV_DESCRIPTION_FOR = list and list.course.descriptionFor or "youtube", OMV_COURSE = list and list.course.name or "",
     OMV_DESCRIBE_WITH = list and list.course.describeWith and expand(list.course.describeWith) or "",
     OMV_VOICE_ID = list and list.voice.voiceId or "", OMV_VOICE_REFERENCE = list and list.voice.reference or "", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
+    OMV_PROGRESS = "1",
   }
-  local task = hs.task.new("/usr/bin/nice", function(code, output, errors)
-    local message = code == 0 and ((output or ""):match("([^\n]+)\n?$") or "Done") or ((errors or ""):match("([^\n]+)\n?$") or "After steps failed")
-    shell.alert(message, 2.5)
-    emit("after-done", { folder = folder, ok = code == 0, message = message })
+  local lesson = folder:match("[^/]+$")
+  -- The output comes as it's written: progress lines go to the bar, the last other line is
+  -- the notice.
+  -- With a stream, the errors may come only through it, so they're kept here too.
+  local buffer, said, failed = "", nil, ""
+  afterProgress = lesson .. " · starting"
+  showBar()
+  local task = hs.task.new("/usr/bin/nice", function(code, _, errors)
+    afterProgress = nil
+    if code == 0 then
+      local message = said or "Done"
+      shell.alert(message, 2.5)
+      showBar()
+      return emit("after-done", { folder = folder, ok = true, message = message })
+    end
+    local message = ((errors or "") ~= "" and errors or failed):match("([^\n]+)\n?$") or "After steps failed"
+    showProblem(lesson .. ": " .. message)
+    emit("after-done", { folder = folder, ok = false, message = message })
+  end, function(_, out, err)
+    failed = failed .. (err or "")
+    buffer = buffer .. (out or "")
+    for line in buffer:gmatch("([^\n]*)\n") do
+      local step = recording.progress(line)
+      if step then
+        afterProgress = lesson .. " · " .. step
+        showBar()
+      elseif line ~= "" then said = line end
+    end
+    buffer = buffer:match("([^\n]*)$") or ""
+    return true
   end, { "-n", "10", AFTER, folder })
   task:setEnvironment(environment)
   task:start()

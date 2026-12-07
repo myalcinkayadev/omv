@@ -80,9 +80,13 @@ local function onEvent(read)
   if read.event == "InputVolumeMeters" then
     for _, input in ipairs(read.data.inputs or {}) do
       if input.inputName == "Mic" then
+        local peak = 0
         for _, channel in ipairs(input.inputLevelsMul or {}) do
-          if (channel[2] or 0) > VOICE_PEAK then recorder.lastVoice = hs.timer.secondsSinceEpoch() end
+          peak = math.max(peak, channel[2] or 0)
         end
+        -- The meter's level, in dB, and when it was heard.
+        recorder.level, recorder.levelAt = recording.decibels(peak), hs.timer.secondsSinceEpoch()
+        if peak > VOICE_PEAK then recorder.lastVoice = recorder.levelAt end
       end
     end
     return

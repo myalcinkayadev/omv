@@ -23,7 +23,7 @@ local ENGINES = { elevenlabs = true, chatterbox = true, ["personal-voice"] = tru
 local SCRAPPED = { keep = true, delete = true }
 
 -- The actions a key, the command line or a link can run while a workflow is on.
-recording.ACTIONS = { "keep", "retake", "mark", "stop", "next", "previous", "scene", "fit" }
+recording.ACTIONS = { "keep", "retake", "mark", "stop", "next", "previous", "scene", "fit", "undo" }
 
 -- Every workflow starts from these; the file's top lines change them for all.
 recording.DEFAULTS = {
@@ -53,6 +53,7 @@ recording.DEFAULTS = {
   prompterPort = 8317,
   review = true,
   checks = true,
+  micCheck = true,
   lowDisk = 5,
   silentAfter = 10,
   mirror = false,
@@ -89,6 +90,7 @@ recording.KEYS = {
   next = "ctrl-alt-n",
   previous = "ctrl-alt-p",
   fit = "ctrl-alt-f",
+  undo = "ctrl-alt-z",
   scene1 = "ctrl-alt-1",
   scene2 = "ctrl-alt-2",
   scene3 = "ctrl-alt-3",
@@ -216,10 +218,10 @@ local function workflowSetting(workflow, key, value)
   elseif key == "aspect" then
     if ASPECTS[value:lower()] == nil then return "aspect is 16:9, 16:10, 4:3, 9:16, 1:1 or any" end
     workflow.aspect = value:lower()
-  elseif key == "review" or key == "checks" then
+  elseif key == "review" or key == "checks" or key == "mic check" then
     local flag = onOff(value)
     if flag == nil then return key .. " is on or off" end
-    workflow[key] = flag
+    workflow[key == "mic check" and "micCheck" or key] = flag
   elseif key == "low disk" then
     local number = whole(value, 0, 1000)
     if not number then return "low disk is 0 to 1000 GB" end
@@ -887,6 +889,64 @@ function recording.describePrompt(kind, info)
     .. tostring(info.lesson) .. "\"" .. (info.course and (" of the course \"" .. info.course .. "\"") or "")
     .. ". Two or three plain sentences on what it teaches, in the transcript's language, with no hype and no hashtags. Print only the description.\n\nTranscript:\n"
     .. tostring(info.transcript or "") .. "\n"
+end
+
+-- The meter's 0 to 1 for a level in dB: -60 dB and below is 0, -12 dB and above is 1.
+recording.METER_FLOOR, recording.METER_CEILING = -60, -12
+-- A level at or above this is a voice rather than the room.
+recording.VOICE_DB = -42
+
+function recording.meter(db)
+  if not db then return 0 end
+  return math.max(0, math.min(1, (db - recording.METER_FLOOR) / (recording.METER_CEILING - recording.METER_FLOOR)))
+end
+
+-- A peak magnitude, OBS's 0 to 1, in dB.
+function recording.decibels(magnitude)
+  return 20 * math.log10(math.max(magnitude or 0, 0.00001))
+end
+
+-- The mic check's verdict from the loudest level heard while you spoke: ok, quiet (heard, but
+-- low) or silent.
+function recording.micCheck(peakDb)
+  if not peakDb or peakDb < recording.VOICE_DB then return "silent" end
+  if peakDb < -30 then return "quiet" end
+  return "ok"
+end
+
+-- The short names of the keys shown while recording, in order.
+recording.STRIP = { { "keep", "keep" }, { "retake", "retake" }, { "mark", "mark" }, { "undo", "undo scrap" }, { "stop", "stop" } }
+
+-- A key's short form, ⌃⌥R, for the strip under the notes.
+function recording.keySymbol(text)
+  local parsed = recording.parseKey(text)
+  if not parsed then return tostring(text) end
+  local symbols = { ctrl = "⌃", alt = "⌥", shift = "⇧", cmd = "⌘" }
+  local out = {}
+  for _, mod in ipairs(parsed.mods) do out[#out + 1] = symbols[mod] or "" end
+  local key = parsed.key
+  return table.concat(out) .. (#key == 1 and key:upper() or (key:sub(1, 1):upper() .. key:sub(2)))
+end
+
+-- "⌃⌥R keep · ⌃⌥X retake · …" from the keys in use.
+function recording.keyStrip(keys)
+  local parts = {}
+  for _, entry in ipairs(recording.STRIP) do
+    if keys[entry[1]] then parts[#parts + 1] = recording.keySymbol(keys[entry[1]]) .. " " .. entry[2] end
+  end
+  return table.concat(parts, " · ")
+end
+
+-- record-after.sh's progress line, "progress<tab>captions 2/5", as its text, or nil.
+function recording.progress(line)
+  local text = tostring(line or ""):match("^progress\t(.+)$")
+  return text
+end
+
+-- The newest scrapped take among a scrapped folder's names, to bring back, or nil.
+function recording.lastScrapped(names)
+  local takes = recording.keptTakes(names)
+  return takes[#takes]
 end
 
 -- What the bar shows: "● take 3", "rec 3 · 2 kept" between takes, or nil while off.

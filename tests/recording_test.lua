@@ -238,4 +238,20 @@ local udemy = recording.description("udemy", { lesson = "03 Caching", chapters =
 check.that("should write a Udemy description without times", udemy == "How caches work.\n\nIn this lecture:\n- Intro\n- Hits\n- Misses\n")
 check.that("should ask for a description in the transcript's language", recording.describePrompt("udemy", { lesson = "03", transcript = "Merhaba." }):find("Udemy lecture", 1, true) ~= nil)
 
+-- Meter, keys in sight, undo and progress
+check.that("should read the meter from silence to loud", recording.meter(-80) == 0 and recording.meter(-12) == 1 and recording.meter(-36) == 0.5 and recording.meter(nil) == 0)
+check.that("should turn OBS's peak into dB", math.abs(recording.decibels(1)) < 0.001 and math.floor(recording.decibels(0.1) + 0.5) == -20 and recording.decibels(0) <= -99)
+check.that("should pass a mic that hears you", recording.micCheck(-20) == "ok")
+check.that("should call a low mic quiet", recording.micCheck(-36) == "quiet")
+check.that("should call a mic that heard nothing silent", recording.micCheck(-55) == "silent" and recording.micCheck(nil) == "silent")
+check.that("should write keys short", recording.keySymbol("ctrl-alt-r") == "⌃⌥R" and recording.keySymbol("pagedown") == "Pagedown")
+check.that("should list the keys in sight", recording.keyStrip(recording.KEYS) == "⌃⌥R keep · ⌃⌥X retake · ⌃⌥M mark · ⌃⌥Z undo scrap · ⌃⌥Q stop")
+check.that("should show your own keys", recording.keyStrip(recording.parse("[keys]\nkeep = f13\n").keys):match("^F13 keep") ~= nil)
+check.that("should have an undo key", recording.KEYS.undo == "ctrl-alt-z" and recording.command({ "undo" }, names).action == "undo")
+check.that("should bring back the newest scrapped take", recording.lastScrapped({ "take-02.mov", "take-10.mov", "take-03.marks", "take-09.mov" }) == "take-10.mov")
+check.that("should find none to bring back", recording.lastScrapped({}) == nil)
+check.that("should read a progress line", recording.progress("progress\tcaptions 2/5") == "captions 2/5" and recording.progress("03 Caching: joined") == nil)
+check.that("should check the mic by default, and read mic check off", recording.resolve(recording.parse(""), "code").micCheck == true
+  and recording.resolve(recording.parse("mic check = off\n"), "code").micCheck == false)
+
 check.finish()
