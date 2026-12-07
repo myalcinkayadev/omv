@@ -7,6 +7,8 @@
 //                                         |-separated, are names and terms to hear right; draws
 //                                         the pill's wave where "wave" lines on stdin say (below)
 //   dictate wave <x> <y> <w> <low> <mid> <high> [seconds]  a still wave there, 10 s unless given
+//   dictate file <audio> <locale>         transcribes a recorded file, for captions: prints
+//                                         segment<tab>start<tab>end<tab>text, seconds from its start
 //   dictate selftest                      checks the wave's rules
 // engine is transcriber (SpeechTranscriber) or dictation (DictationTranscriber, more languages).
 // While listening it prints, one per line: progress<tab>N while a model downloads, ready once
@@ -571,6 +573,36 @@ func listen(_ module: any SpeechModule, words: [String], levels: Levels, command
   if let text = heard.takeFinal() { emit("final", text) }
 }
 
+// A recorded file, read whole: each finished stretch with where it starts and ends, for a
+// take's captions. SpeechTranscriber's file path, not the live one, and only final results.
+func transcribeFile(_ path: String, _ localeId: String) async throws {
+  let wanted = Locale(identifier: localeId)
+  guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) else {
+    emit("problem", "language")
+    exit(1)
+  }
+  let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [],
+                                      attributeOptions: [.audioTimeRange])
+  try await install(transcriber)
+  let analyzer = SpeechAnalyzer(modules: [transcriber])
+  let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+  let reader = Task {
+    for try await result in transcriber.results {
+      let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+      if text.isEmpty { continue }
+      let start = result.range.start.seconds
+      let end = result.range.end.seconds
+      emit("segment", String(format: "%.3f\t%.3f\t", start.isFinite ? start : 0, end.isFinite ? end : 0) + text)
+    }
+  }
+  if let last = try await analyzer.analyzeSequence(from: file) {
+    try await analyzer.finalizeAndFinish(through: last)
+  } else {
+    await analyzer.cancelAndFinishNow()
+  }
+  try await reader.value
+}
+
 let arguments = CommandLine.arguments
 let mode = arguments.count > 1 ? arguments[1] : ""
 // listen and wave draw, so they run AppKit on the main thread and do the rest in a task.
@@ -616,6 +648,14 @@ if mode == "locales" {
     }
     leave(0)
   }
+} else if mode == "file" && arguments.count > 3 {
+  do {
+    try await transcribeFile(arguments[2], arguments[3])
+    emit("done")
+  } catch {
+    emit("problem", error.localizedDescription)
+    exit(1)
+  }
 } else if mode == "install" && arguments.count > 3 {
   guard let module = await makeModule(arguments[2], arguments[3]) else { emit("problem", "language"); exit(1) }
   do {
@@ -626,6 +666,6 @@ if mode == "locales" {
     exit(1)
   }
 } else {
-  FileHandle.standardError.write("usage: dictate locales | install <locale> <engine> | listen <locale> <engine> [words] | wave <x> <y> <w> <low> <mid> <high> [seconds] | selftest\n".data(using: .utf8)!)
+  FileHandle.standardError.write("usage: dictate locales | install <locale> <engine> | listen <locale> <engine> [words] | file <audio> <locale> | wave <x> <y> <w> <low> <mid> <high> [seconds] | selftest\n".data(using: .utf8)!)
   exit(2)
 }

@@ -563,4 +563,82 @@ function recording.barText(state)
   return state.workflow .. " · " .. (state.kept or 0) .. " kept"
 end
 
+-- FFmpeg's metadata file with one chapter per line of chapters(takes), so the joined video
+-- carries them: players and editors that read MP4 or MOV chapters list them.
+function recording.ffmetadata(takes, total)
+  local starts = {}
+  local start = 0
+  for index, take in ipairs(takes or {}) do
+    starts[#starts + 1] = { at = start, title = take.title or ("Part " .. index) }
+    for _, mark in ipairs(take.marks or {}) do
+      if mark.kind ~= "retake" then starts[#starts + 1] = { at = start + mark.at, title = mark.title or "Mark" } end
+    end
+    start = start + (take.duration or 0)
+  end
+  total = total or start
+  local lines = { ";FFMETADATA1" }
+  for index, chapter in ipairs(starts) do
+    local finish = starts[index + 1] and starts[index + 1].at or total
+    lines[#lines + 1] = "[CHAPTER]"
+    lines[#lines + 1] = "TIMEBASE=1/1000"
+    lines[#lines + 1] = "START=" .. math.floor(chapter.at * 1000 + 0.5)
+    lines[#lines + 1] = "END=" .. math.floor(finish * 1000 + 0.5)
+    lines[#lines + 1] = "title=" .. chapter.title:gsub("[=;#\\\n]", "\\%0")
+  end
+  return table.concat(lines, "\n") .. "\n"
+end
+
+local function readFile(path)
+  local file = path and io.open(path, "r")
+  if not file then return nil end
+  local text = file:read("*a")
+  file:close()
+  return text
+end
+
+-- The takes listed in a file of "duration<tab>marks file<tab>title" lines, as record-after.sh
+-- writes it, with their marks read; retakes are left out of chapters.
+local function takesFrom(path)
+  local takes = {}
+  for line in tostring(readFile(path) or ""):gmatch("[^\n]+") do
+    local duration, marksPath, title = line:match("^([%d%.]+)\t([^\t]*)\t?(.*)$")
+    if duration then
+      local marks = {}
+      for _, mark in ipairs(recording.parseMarks(readFile(marksPath))) do
+        if mark.kind ~= "retake" then marks[#marks + 1] = mark end
+      end
+      takes[#takes + 1] = { duration = tonumber(duration), marks = marks, title = title ~= "" and title or nil }
+    end
+  end
+  return takes
+end
+
+-- Segments from "segment<tab>start<tab>end<tab>text" lines, as dictate file prints them.
+local function segmentsFrom(path, offset)
+  local segments = {}
+  for line in tostring(readFile(path) or ""):gmatch("[^\n]+") do
+    local start, finish, text = line:match("^segment\t([%d%.]+)\t([%d%.]+)\t(.*)$")
+    if start then segments[#segments + 1] = { start = tonumber(start) + (offset or 0), finish = tonumber(finish) + (offset or 0), text = text } end
+  end
+  return segments
+end
+recording.segmentsFrom = segmentsFrom
+
+if arg and arg[0] and arg[0]:match("recording%.lua$") then
+  if arg[1] == "chapters" then io.write(recording.chapters(takesFrom(arg[2])))
+  elseif arg[1] == "ffmetadata" then io.write(recording.ffmetadata(takesFrom(arg[2])))
+  elseif arg[1] == "srt" then
+    -- srt <segments file> [offset] …: several takes' segments, each moved by its offset.
+    local segments = {}
+    for index = 2, #arg, 2 do
+      for _, segment in ipairs(segmentsFrom(arg[index], tonumber(arg[index + 1] or "0"))) do segments[#segments + 1] = segment end
+    end
+    io.write(recording.srt(segments))
+  elseif arg[1] == "check" then
+    local list = recording.parse(readFile(arg[2] or recording.PATH))
+    for _, problem in ipairs(list.problems) do print(problem) end
+    os.exit(#list.problems == 0 and 0 or 1)
+  end
+end
+
 return recording

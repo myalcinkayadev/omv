@@ -128,6 +128,14 @@ check.that("should quote takes for ffmpeg", recording.concatList({ "/a/take-01.m
 local marks = recording.parseMarks(recording.marksText({ { at = 1.5, kind = "mark", title = "Caching" }, { at = 9, kind = "retake" } }))
 check.that("should read back the marks it writes", #marks == 2 and marks[1].title == "Caching" and marks[2].kind == "retake" and marks[2].at == 9)
 
+local meta = recording.ffmetadata({ { duration = 10, marks = { { at = 4, title = "A=B" }, { at = 6, kind = "retake" } } }, { duration = 5 } })
+check.that("should start the metadata file as ffmpeg wants", meta:find("^;FFMETADATA1\n") ~= nil)
+check.that("should end a chapter where the next starts", meta:find("START=0\nEND=4000\ntitle=Part 1") ~= nil)
+check.that("should escape = in a chapter title", meta:find("title=A\\=B") ~= nil)
+check.that("should leave retakes out of the chapters", select(2, meta:gsub("%[CHAPTER%]", "")) == 3)
+check.that("should end the last chapter at the end", meta:find("START=10000\nEND=15000") ~= nil)
+check.that("should read omv's own template without problems", #recording.parse(recording.TEMPLATE).problems == 0)
+
 -- Stage
 local fitted = recording.fitFrame({ x = 0, y = 38, w = 1512, h = 944 }, "16:9")
 check.that("should fit 16:9 in a laptop screen below the notch", fitted.w == 1512 and fitted.h == 850 and fitted.y == 38 + 47)
