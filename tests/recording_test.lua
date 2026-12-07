@@ -174,4 +174,11 @@ check.that("should change a workflow's setting and keep its comment", saved:find
 check.that("should add a section for a built-in workflow", recording.resolve(recording.parse(recording.setSetting("", "code", "bar", "dot")), "code").bar == "dot")
 check.that("should take a line out for omv's value", not recording.setSetting("[workflow code]\nfont size = 20\n", "code", "font size", false):find("font size", 1, true))
 
+local onPhone = recording.resolve(recording.parse("[workflow code]\nnotes on = Phone\nprompter size = 60\nphone taps = keep\n"), "code")
+check.that("should read the phone as the notes' place", onPhone.notesOn == "phone" and onPhone.prompterSize == 60 and onPhone.phoneTaps == "keep")
+check.that("should start the prompter with omv's defaults", onPhone.prompterPort == 8317 and not onPhone.notesAtSet)
+check.that("should refuse taps it doesn't know", recording.parse("phone taps = shake\n").problems[1] ~= nil)
+check.that("should refuse a port below 1024", recording.parse("prompter port = 80\n").problems[1] ~= nil)
+check.that("should read omv record phone new", recording.command({ "phone", "new" }, names).fresh == true and recording.command({ "phone" }, names).fresh == false)
+
 check.finish()

@@ -25,7 +25,11 @@ local function readText(file)
   return text
 end
 
+-- Called with the steps and the place after each change, for the phone prompter.
+strip.onChange = nil
+
 local function draw()
+  if strip.onChange then pcall(strip.onChange, steps, index) end
   if not canvas then return end
   local frame = canvas:frame()
   local shown = recnotes.window(steps, index, options.lines)
@@ -68,12 +72,18 @@ local function load()
   draw()
 end
 
--- Shows the notes in file on screen; onStage warns that the stage would record them. Returns
--- whether the strip shows.
+-- Shows the notes in file on screen; onStage warns that the stage would record them. Without
+-- a screen the notes are kept and followed but not drawn, for the phone. Returns whether the
+-- notes show.
 function strip.show(file, screen, workflow, onStage)
   strip.hide()
   path, index = file, 1
   options = { lines = workflow.notesLines or 3, size = workflow.notesSize or 30, mirror = workflow.mirror, at = workflow.notesAt or "top" }
+  if not screen then
+    load()
+    watcher = hs.pathwatcher.new(file, function() load() end):start()
+    return true
+  end
   local full = screen:fullFrame()
   local lineHeight = math.floor(options.size * 1.45)
   local height = PADDING * 2 + lineHeight * 2 + lineHeight * math.max(0, options.lines - 1) + 16
@@ -91,6 +101,7 @@ function strip.show(file, screen, workflow, onStage)
 end
 
 function strip.hide()
+  strip.onChange = nil
   if watcher then watcher:stop() end
   if canvas then canvas:delete() end
   watcher, canvas = nil, nil

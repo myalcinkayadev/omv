@@ -535,11 +535,27 @@ engine    = chatterbox              # or elevenlabs, personal-voice
 languages = tr-TR, en-US            # the first is for captions and your voice
 ```
 
-Every setting: `like`, `recorder` (obs, mac, app, none), `stage`, `aspect`, `fit`, `takes` (files, marks, off), `countdown` (0–10), `folder`, `scrapped` (keep, delete), `dnd`, `music` (pause, leave), `notices` (hold, leave), `hide`, `hide workspaces`, `bar` (hidden, dot, leave), `font size`, `notes` (a Markdown file, presenter, off), `notes on`, `notes at` (top, bottom), `notes follow` (keys, voice), `notes lines`, `notes size`, `mirror`, `voice` (me, clone), `after`, `open in`, `run`, `scene`, `scene 1`–`scene 4` and `camera on`. `omv doctor` names a line it can't read. Saved, the file is read when the next workflow starts.
+Every setting: `like`, `recorder` (obs, mac, app, none), `stage`, `aspect`, `fit`, `takes` (files, marks, off), `countdown` (0–10), `folder`, `scrapped` (keep, delete), `dnd`, `music` (pause, leave), `notices` (hold, leave), `hide`, `hide workspaces`, `bar` (hidden, dot, leave), `font size`, `notes` (a Markdown file, presenter, off), `notes on` (a screen, or phone), `notes at` (top, bottom), `notes follow` (keys, voice), `prompter size`, `prompter port`, `phone taps` (off, keep, next), `notes lines`, `notes size`, `mirror`, `voice` (me, clone), `after`, `open in`, `run`, `scene`, `scene 1`–`scene 4` and `camera on`. `omv doctor` names a line it can't read. Saved, the file is read when the next workflow starts.
 
 **Takes.** `takes = files`, the default, makes `take-01`, `take-02` … in the lesson's folder; a lesson continued another day carries on from the highest number, scrapped ones included. `takes = marks` records one long file instead, and Ctrl+Option+X marks a retake in it, for tools that cut retakes for you, such as Descript or Gling. Each take's marks are in a `.marks` file beside it.
 
 **Notes.** `notes` names a lesson's Markdown file: headings, sentences and list items become steps, shown a few at a time in a strip at the top of the `notes on` screen, under the camera, or at its bottom. Saved in an editor, it changes at once. `notes follow = voice` moves them on as you speak, through dictation's speech model on the Mac: once the end of a line is heard, the next one comes up, and a line you skip is caught up by its first words; Ctrl+Option+N and P still work. It listens only while a take records, in `[voice]`'s first language. `mirror = on` flips it for a mirror-glass prompter. Put the notes on a screen that isn't recorded: macOS 15.4 and later no longer keep a window out of a screen recording when it asks, so a strip on the stage would be recorded.
+
+**An iPhone as the prompter.** `notes on = phone` shows the notes on your iPhone instead of a Mac screen, so nothing extra is ever on the recorded screen. With the MacBook's own camera, clip the phone on top of the lid, screen towards you: the current line sits at the bottom of the phone, just above the lens, with the next line under it. Your eyes then look barely above the camera.
+
+```ini
+[workflow talking-head]
+recorder      = mac
+stage         = laptop
+notes         = ~/Course/notes/{lesson}.md
+notes on      = phone
+notes follow  = voice           # the phone moves on as you speak
+prompter size = 44              # pinch on the phone to change it there
+phone taps    = keep            # a tap keeps the take, a swipe down retakes; or next, or off
+mirror        = on              # for teleprompter glass
+```
+
+No app is needed: while the workflow is on, Hammerspoon serves the page on your network, and the phone's Safari opens it. The first time, a QR code of its link shows on a screen that isn't recorded, and the link is copied, so Universal Clipboard can paste it on the phone. In Safari, Share > Add to Home Screen opens it full screen from then on; the link stays the same, so you scan once. `omv record phone` shows the code again, and `omv record phone new` makes a new link, which the old one stops working for. The phone and the Mac must be on the same network; macOS asks once whether Hammerspoon may accept connections. The page keeps the phone's screen on; Guided Access (Settings > Accessibility) keeps it on the prompter. `notes at = top` puts the current line at the top, for a phone held below the camera. `omv record setup` installs `qrencode` for the code; without it, the link shows as text.
 
 **The bar.** `bar = hidden` hides SketchyBar while the workflow is on. `bar = dot` hides it too, and puts a small dot at the top right of the notes' screen instead, never the stage: red with the take's number while recording, grey with the kept takes between them.
 

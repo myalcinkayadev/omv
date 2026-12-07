@@ -46,6 +46,9 @@ recording.DEFAULTS = {
   notesLines = 3,
   notesSize = 30,
   notesFollow = "keys",
+  prompterSize = 44,
+  phoneTaps = "off",
+  prompterPort = 8317,
   mirror = false,
   voice = "me",
   after = {},
@@ -104,6 +107,7 @@ countdown = 3
 # font size = 22                    # Ghostty while it's on
 # hide      = Slack, Messages       # apps hidden, besides workspaces 5 and 6
 # notes     = ~/Course/notes/{lesson}.md
+# notes on  = phone                 # the notes on your iPhone, as a prompter; see omv record phone
 # notes follow = voice             # the notes move on as you say them; keys moves them by hand
 # after     = join, captions, chapters
 
@@ -232,10 +236,23 @@ local function workflowSetting(workflow, key, value)
     if not number then return "font size is 8 to 72" end
     workflow.fontSize = number
   elseif key == "notes" then workflow.notes = (value:lower() == "off") and false or value
-  elseif key == "notes on" then workflow.notesOn = value
+  elseif key == "notes on" then workflow.notesOn = value:lower() == "phone" and "phone" or value
   elseif key == "notes at" then
     if not NOTES_AT[value:lower()] then return "notes at is top or bottom" end
     workflow.notesAt = value:lower()
+    workflow.notesAtSet = true
+  elseif key == "prompter size" then
+    local number = whole(value, 16, 160)
+    if not number then return "prompter size is 16 to 160" end
+    workflow.prompterSize = number
+  elseif key == "prompter port" then
+    local number = whole(value, 1024, 65535)
+    if not number then return "prompter port is 1024 to 65535" end
+    workflow.prompterPort = number
+  elseif key == "phone taps" then
+    local lower = value:lower()
+    if lower ~= "off" and lower ~= "keep" and lower ~= "next" then return "phone taps is off, keep or next" end
+    workflow.phoneTaps = lower
   elseif key == "notes lines" then
     local number = whole(value, 1, 12)
     if not number then return "notes lines is 1 to 12" end
@@ -561,6 +578,7 @@ function recording.command(words, names)
   for _, action in ipairs(recording.ACTIONS) do
     if first == action then return { action = action } end
   end
+  if first == "phone" then return { action = "phone", fresh = tostring(words[2] or ""):lower() == "new" } end
   if first == "start" or first == "setup" or first == "fix" or first == "voice-train" then return { action = first } end
   for _, name in ipairs(names or {}) do
     if first == name then
@@ -586,6 +604,7 @@ recording.EDITABLE = {
   { key = "notes at", field = "notesAt", values = { "top", "bottom" } },
   { key = "notes follow", field = "notesFollow", values = { "keys", "voice" } },
   { key = "voice", field = "voice", values = { "me", "clone" } },
+  { key = "phone taps", field = "phoneTaps", values = { "off", "keep", "next" } },
   { key = "scrapped", field = "scrapped", values = { "keep", "delete" } },
 }
 

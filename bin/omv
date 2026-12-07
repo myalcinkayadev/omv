@@ -358,9 +358,11 @@ record() {
       return ;;
     setup)
       [ "$#" -eq 1 ] || usage
-      # OBS records the camera workflows; ffmpeg joins and captions takes.
+      # OBS records the camera workflows; ffmpeg joins and captions takes; qrencode shows the
+      # phone prompter's link as a QR code.
       brew list --cask obs >/dev/null 2>&1 || [ -d /Applications/OBS.app ] || brew install --cask obs
       command -v ffmpeg >/dev/null 2>&1 || brew install ffmpeg
+      command -v qrencode >/dev/null 2>&1 || brew install qrencode
       hs_call -t 5 -c 'omvRecord({"setup"})' >/dev/null || die "Hammerspoon didn't answer; is it running?"
       echo "OBS opens and omv makes its scenes; a notice says when it's done."
       echo "Then allow OBS Screen Recording, Camera and Microphone in System Settings when macOS asks."

@@ -37,6 +37,7 @@ feature.notes = nil
 -- started, marks, notesLine, keys, list }.
 local session = nil
 local countdownTimer = nil
+local phone = nil
 local stageScreen
 local dot = nil
 local follower = nil
@@ -126,8 +127,16 @@ local function showDot()
   dot:show()
 end
 
+-- The phone prompter gets the notes and the take after each change.
+local function pushPhone()
+  if not (phone and session and session.phone and feature.notes) then return end
+  phone.update(feature.notes.steps(), feature.notes.line(),
+    { phase = session.phase, take = session.take, kept = session.kept, countdown = session.countingDown })
+end
+
 local function showBar()
   showDot()
+  pushPhone()
   local text = recording.barText(session and {
     workflow = session.workflow.name, phase = session.phase, take = session.take, kept = session.kept,
   } or nil)
@@ -167,10 +176,14 @@ local function countdown(seconds, done)
   if seconds <= 0 then return done() end
   local screen = session.notesScreen or hs.screen.primaryScreen()
   local left = seconds
+  session.countingDown = left
+  pushPhone()
   local style = { textSize = 96, radius = 24, fadeInDuration = 0, fadeOutDuration = 0.1 }
   hs.alert.show(tostring(left), style, screen, 0.9)
   countdownTimer = hs.timer.doEvery(1, function()
     left = left - 1
+    session.countingDown = left > 0 and left or nil
+    pushPhone()
     if left <= 0 then
       countdownTimer:stop()
       countdownTimer = nil
@@ -277,6 +290,7 @@ local function stopTake(done)
   if countdownTimer then
     countdownTimer:stop()
     countdownTimer = nil
+    session.countingDown = nil
     session.phase = "idle"
     showBar()
     return done(nil)
@@ -424,6 +438,24 @@ local function notesScreen(workflow, stage)
   return stage
 end
 
+-- notes on = phone: serves the prompter and, the first time or with fresh, shows its link's
+-- QR code on a screen that isn't recorded.
+function feature.startPhone(fresh)
+  if not session then return end
+  phone = phone or require("features.prompter")
+  local workflow = session.workflow
+  local link, problemOrNew = phone.start({
+    port = workflow.prompterPort, size = workflow.prompterSize, mirror = workflow.mirror, taps = workflow.phoneTaps,
+    at = workflow.notesAtSet and workflow.notesAt or "bottom", fresh = fresh,
+    onTap = function(action) run(action) end,
+  })
+  if not link then return shell.alert(problemOrNew, 3) end
+  session.phone = true
+  feature.notes.onChange = function() pushPhone() end
+  pushPhone()
+  if problemOrNew or fresh then phone.showLink(session.notesScreen) else shell.alert("Prompter on the phone · omv record phone shows its link", 1.6) end
+end
+
 -- Turns a workflow on for lesson.
 function feature.begin(name, lesson)
   if session then feature.leave() end
@@ -451,8 +483,10 @@ function feature.begin(name, lesson)
       notesPath = hs.configdir .. "/voice-script-" .. voice.code(list.voice.languages[1]) .. ".md"
       if not hs.fs.attributes(notesPath) then notesPath = hs.configdir .. "/voice-script-en.md" end
     end
+    local onPhone = workflow.notesOn == "phone"
     session.notesShown = feature.notes.show(notesPath,
-      session.notesScreen, workflow, session.notesScreen == stage)
+      not onPhone and session.notesScreen or nil, workflow, not onPhone and session.notesScreen == stage)
+    if onPhone then feature.startPhone(false) end
   end
   bindKeys(list)
   if workflow.fontSize then setGhosttyFont(workflow.fontSize) end
@@ -486,6 +520,7 @@ function feature.leave()
     if file then ending.kept = ending.kept + 1 end
     unbindKeys()
     if ending.notesShown and feature.notes then feature.notes.hide() end
+    if ending.phone and phone then phone.stop() end
     if ending.workflow.fontSize then setGhosttyFont(nil) end
     if ending.workflow.bar == "hidden" or ending.workflow.bar == "dot" then hs.task.new(shell.SKETCHYBAR, nil, { "--bar", "hidden=off" }):start() end
     if ending.workflow.notices then quiet.active = false end
@@ -543,6 +578,10 @@ function feature.command(words)
   if parsed.action == "setup" then return feature.setup(list) end
   if parsed.action == "fix" then return feature.fixLine() end
   if parsed.action == "voice-train" then return feature.train() end
+  if parsed.action == "phone" then
+    if not (session and session.phone) then return shell.alert("Turn on a workflow with notes on = phone first", 1.8) end
+    return feature.startPhone(parsed.fresh)
+  end
   if parsed.action == "toggle" then
     if session then return run("keep") end
     return feature.open()
