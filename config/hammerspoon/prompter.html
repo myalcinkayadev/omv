@@ -28,6 +28,8 @@
   #place { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 14px; font-size: 13px; color: #555; }
   #count { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; font-size: 40vw;
     font-weight: 700; color: #fff; background: rgba(0,0,0,0.6); }
+  #warn { position: fixed; top: calc(env(safe-area-inset-top) + 40px); left: 12px; right: 12px; display: none;
+    padding: 10px 14px; border-radius: 12px; background: #8c4d00; color: #fff; font-size: 18px; text-align: center; }
   #waiting { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 16px); left: 0; right: 0; text-align: center;
     color: #777; font-size: 14px; display: none; }
 </style>
@@ -36,6 +38,7 @@
 <div id="stage"><div id="lines"></div></div>
 <div id="place"></div>
 <div id="status"><span class="dot"></span><span id="take"></span></div>
+<div id="warn"></div>
 <div id="count"></div>
 <div id="waiting">Waiting for the Mac…</div>
 <script>
@@ -83,6 +86,9 @@ function render() {
   status.classList.toggle("recording", state.phase === "recording");
   document.getElementById("take").textContent =
     state.phase === "recording" ? "take " + state.take : (state.phase === "off" ? "off" : state.kept + " kept");
+  const warn = document.getElementById("warn");
+  warn.style.display = state.warning ? "block" : "none";
+  warn.textContent = state.warning ? "⚠ " + state.warning : "";
   const count = document.getElementById("count");
   count.style.display = state.countdown ? "flex" : "none";
   count.textContent = state.countdown || "";

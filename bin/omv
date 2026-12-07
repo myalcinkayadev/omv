@@ -14,7 +14,10 @@
 #   omv voice install|remove              get or remove talk-back's Kokoro voice (~1.5 GB)
 #   omv record [<workflow> [lesson]|keep|retake|mark|stop|next|previous|scene N]
 #                                         recording workflows (needs omv flags recording on)
-#   omv record join|captions <folder>     join a lesson's kept takes, or caption them, now
+#   omv record join|captions|thumbnail|description <folder>
+#                                         run one after step on a lesson's kept takes now
+#   omv record continue|course|review     the course's next lesson, its lessons, the last takes
+#   omv record phone [new]                the phone prompter's link
 #   omv record setup                      set OBS up for omv's workflows
 #   omv record voice-install|voice-remove|voice-key|voice-train
 #                                         your cloned voice: Chatterbox, the ElevenLabs key,
@@ -348,7 +351,7 @@ lua_string() {
 record() {
   omv_flag_on recording || die "recording is off; omv flags recording on turns it on"
   case ${1:-} in
-    join | captions | chapters | normalize | narrate)
+    join | captions | chapters | normalize | narrate | thumbnail | description)
       [ "$#" -eq 2 ] && [ -d "$2" ] || die "usage: omv record $1 <lesson folder>"
       OMV_STEPS=$1 "$REPO_DIR/config/hammerspoon/record-after.sh" "$2"
       return ;;

@@ -13,7 +13,7 @@ check.that("should hash the password with the salt, then with the challenge",
 
 local plain = obsws.identify({ rpcVersion = 1 }, nil, sha256, base64)
 check.that("should identify without a password when OBS asks for none", plain.op == 1 and plain.d.authentication == nil and plain.d.rpcVersion == 1)
-check.that("should ask for recording and scene events", plain.d.eventSubscriptions == 68)
+check.that("should ask for recording, scene and mic meter events", plain.d.eventSubscriptions == 64 + 4 + 65536)
 local withAuth = obsws.identify({ authentication = { salt = "s", challenge = "c" } }, "pw", sha256, base64)
 check.that("should answer OBS's challenge", withAuth.d.authentication == "B(H(B(H(pws))c))")
 local refused, problem = obsws.identify({ authentication = { salt = "s", challenge = "c" } }, nil, sha256, base64)

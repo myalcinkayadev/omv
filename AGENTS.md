@@ -28,7 +28,7 @@ overwrites. Create a file there only when the change needs it.
 | `~/.config/omv/away-digest` | How long a break opens the agents' inbox | `minutes = 10`; `0` for every break |
 | `~/.config/omv/dictation` | Dictation's language, sounds, your words and ums, replacements, a second language; talk-back's voice and where it speaks | `language = tr-TR`, `sounds = off`, `words = omv, Zed`, `cleanup = off`, `replace = slash voice > /voice`, `languages = tr-TR, en-US`, `talk-back voice = kokoro-woman`, `talk-back output = anywhere` or `off` |
 | `~/.config/omv/clocks` | World clocks in the calendar card; needs `omv flags world-clocks on` | `NYC = America/New_York` lines, IANA zones |
-| `~/.config/omv/recording` | Recording workflows: stage, recorder, takes, notes, after steps, keys, OBS, cloned voice; needs `omv flags recording on` | `[workflow code]` `font size = 22`, `like = code`, `after = join, captions`; `[keys]` `retake = ctrl-alt-x`; `[voice]` `engine = elevenlabs` |
+| `~/.config/omv/recording` | Recording workflows: stage, recorder, takes, notes, after steps, keys, OBS, cloned voice, the course's lessons; needs `omv flags recording on` | `[workflow code]` `font size = 22`, `like = code`, `after = join, captions`; `[keys]` `retake = ctrl-alt-x`; `[voice]` `engine = elevenlabs`; `[course]` `lesson = 03 Caching` |
 | `~/.config/omv/theme-clock` | A day and a night theme, switched at sunrise and sunset | `day = catppuccin-latte`, `night = vantablack` |
 
 Then apply it:

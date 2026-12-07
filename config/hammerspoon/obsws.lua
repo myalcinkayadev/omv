@@ -6,8 +6,9 @@
 local obsws = {}
 
 obsws.RPC_VERSION = 1
--- Outputs (64): RecordStateChanged. Scenes (4): CurrentProgramSceneChanged.
-obsws.EVENTS = 64 + 4
+-- Outputs (64): RecordStateChanged. Scenes (4): CurrentProgramSceneChanged. InputVolumeMeters
+-- (65536), several times a second, for the check that the mic hears you.
+obsws.EVENTS = 64 + 4 + 65536
 
 -- The authentication string: base64(sha256(base64(sha256(password .. salt)) .. challenge)).
 -- sha256 gives raw bytes, base64 encodes them.

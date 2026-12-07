@@ -85,10 +85,45 @@ refuses_to_normalize_without_joining() {
   assert_exit_nonzero after normalize
 }
 
+takes_a_thumbnail_from_the_first_minutes() {
+  stub_media_tools
+  after join,thumbnail > "$SANDBOX/out"
+  [ -s "$LESSON/03 Caching thumbnail.jpg" ] || fail "no thumbnail"
+  assert_called '^ffmpeg .*thumbnail=120'
+}
+
+takes_the_thumbnail_where_asked() {
+  stub_media_tools
+  env -i HOME="$HOME_DIR" PATH="$STUB_DIR:$GUARD_DIR:/usr/bin:/bin" CALL_LOG="$CALL_LOG" OMV_STEPS=join,thumbnail \
+    OMV_THUMBNAIL_AT=125 "$AFTER" "$LESSON" > /dev/null
+  assert_called '^ffmpeg .*-ss 125 '
+}
+
+writes_a_description_from_chapters_and_captions() {
+  stub_media_tools
+  env -i HOME="$HOME_DIR" PATH="$STUB_DIR:$GUARD_DIR:/usr/bin:/bin" CALL_LOG="$CALL_LOG" OMV_STEPS=join,chapters,captions,description \
+    OMV_COURSE=Architecture "$AFTER" "$LESSON" > "$SANDBOX/out"
+  description=$(cat "$LESSON/03 Caching description.txt")
+  [[ $description == "Caching | Architecture"* ]] || fail "description: $description"
+  grep -q "description" "$SANDBOX/out" || fail "said: $(cat "$SANDBOX/out")"
+}
+
+asks_your_command_for_the_summary() {
+  stub_media_tools
+  env -i HOME="$HOME_DIR" PATH="$STUB_DIR:$GUARD_DIR:/usr/bin:/bin" CALL_LOG="$CALL_LOG" OMV_STEPS=captions,description \
+    OMV_DESCRIPTION_FOR=udemy OMV_DESCRIBE_WITH="grep -q 'Udemy lecture' && echo 'A lesson on caches.'" "$AFTER" "$LESSON" > /dev/null
+  description=$(cat "$LESSON/03 Caching description.txt")
+  [ "$description" = "A lesson on caches." ] || fail "description: $description"
+}
+
 run_case 'should join the kept takes in number order, leaving scrapped ones out' joins_kept_takes_in_order
 run_case 'should write chapters from the takes and their marks, without retakes' writes_chapters_from_takes_and_marks
 run_case "should caption each take moved by the takes before it" captions_each_take_moved_by_the_ones_before
 run_case 'should run your own step' runs_your_own_step_with_the_folder
 run_case 'should fail without kept takes' fails_without_kept_takes
 run_case 'should refuse to normalize a video it did not join' refuses_to_normalize_without_joining
+run_case 'should take a thumbnail from the first minutes' takes_a_thumbnail_from_the_first_minutes
+run_case 'should take the thumbnail at thumbnail at' takes_the_thumbnail_where_asked
+run_case 'should write a description from the chapters and captions' writes_a_description_from_chapters_and_captions
+run_case 'should ask describe with for the summary' asks_your_command_for_the_summary
 finish

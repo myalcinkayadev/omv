@@ -16,7 +16,9 @@ local ASPECTS = { ["16:9"] = { 16, 9 }, ["16:10"] = { 16, 10 }, ["9:16"] = { 9, 
 local BAR = { hidden = true, dot = true, leave = true }
 local NOTES_AT = { top = true, bottom = true }
 local VOICE = { me = true, clone = true }
-local AFTER = { narrate = true, join = true, captions = true, chapters = true, ["cut silence"] = true, ["open in"] = true, run = true, normalize = true }
+local AFTER = { narrate = true, join = true, captions = true, chapters = true, ["cut silence"] = true, ["open in"] = true, run = true, normalize = true,
+  thumbnail = true, description = true }
+local DESCRIPTION_FOR = { youtube = true, udemy = true }
 local ENGINES = { elevenlabs = true, chatterbox = true, ["personal-voice"] = true }
 local SCRAPPED = { keep = true, delete = true }
 
@@ -49,6 +51,10 @@ recording.DEFAULTS = {
   prompterSize = 44,
   phoneTaps = "off",
   prompterPort = 8317,
+  review = true,
+  checks = true,
+  lowDisk = 5,
+  silentAfter = 10,
   mirror = false,
   voice = "me",
   after = {},
@@ -109,7 +115,15 @@ countdown = 3
 # notes     = ~/Course/notes/{lesson}.md
 # notes on  = phone                 # the notes on your iPhone, as a prompter; see omv record phone
 # notes follow = voice             # the notes move on as you say them; keys moves them by hand
-# after     = join, captions, chapters
+# after     = join, captions, chapters, thumbnail, description
+
+# [course]                          # the lessons in order: the Record card offers the next
+# name     = Software Architecture
+# workflow = code
+# notes    = ~/Course/notes         # a lesson's notes are found by its name or number
+# lesson   = 01 Intro | talking-head
+# lesson   = 02 Layers
+# description for = youtube         # or udemy
 
 # [keys]
 # keep   = ctrl-alt-r               # start a take, or keep it
@@ -202,6 +216,21 @@ local function workflowSetting(workflow, key, value)
   elseif key == "aspect" then
     if ASPECTS[value:lower()] == nil then return "aspect is 16:9, 16:10, 4:3, 9:16, 1:1 or any" end
     workflow.aspect = value:lower()
+  elseif key == "review" or key == "checks" then
+    local flag = onOff(value)
+    if flag == nil then return key .. " is on or off" end
+    workflow[key] = flag
+  elseif key == "low disk" then
+    local number = whole(value, 0, 1000)
+    if not number then return "low disk is 0 to 1000 GB" end
+    workflow.lowDisk = number
+  elseif key == "silent after" then
+    local number = whole(value, 0, 600)
+    if not number then return "silent after is 0 to 600 seconds" end
+    workflow.silentAfter = number
+  elseif key == "thumbnail at" then
+    if not recording.seconds(value) then return "thumbnail at is a time in the joined video, like 1:30" end
+    workflow.thumbnailAt = recording.seconds(value)
   elseif key == "fit" or key == "dnd" or key == "mirror" then
     local flag = onOff(value)
     if flag == nil then return key .. " is on or off" end
@@ -272,7 +301,7 @@ local function workflowSetting(workflow, key, value)
     local steps = {}
     for _, step in ipairs(items(value)) do
       local lower = step:lower()
-      if not AFTER[lower] then return "after knows narrate, join, captions, chapters, normalize, cut silence, open in and run, not " .. step end
+      if not AFTER[lower] then return "after knows narrate, join, captions, chapters, normalize, cut silence, thumbnail, description, open in and run, not " .. step end
       steps[#steps + 1] = lower
     end
     workflow.after = steps
@@ -302,6 +331,42 @@ local function voiceSetting(voice, key, value)
   return nil
 end
 
+-- A lesson line: "03 Caching", or "03 Caching | code" to record it with workflow code. A
+-- list's "- " or "* " before it goes.
+function recording.lessonLine(text)
+  local line = trim((tostring(text or ""):gsub("^%s*[-*]%s+", "")))
+  if line == "" or line:match("^#") then return nil end
+  local name, workflow = line:match("^(.-)%s*|%s*(%S+)%s*$")
+  if name and name ~= "" then return { name = name, workflow = workflow:lower() } end
+  return { name = line }
+end
+
+-- A lessons file: one lesson a line, in order; blank lines and # comments skipped.
+function recording.parseLessons(text)
+  local lessons = {}
+  for line in (tostring(text or "") .. "\n"):gmatch("([^\n]*)\n") do
+    local lesson = recording.lessonLine(line)
+    if lesson then lessons[#lessons + 1] = lesson end
+  end
+  return lessons
+end
+
+local function courseSetting(course, key, value)
+  if key == "name" then course.name = value
+  elseif key == "lesson" then
+    local lesson = recording.lessonLine(value)
+    if lesson then course.lessons[#course.lessons + 1] = lesson end
+  elseif key == "lessons" then course.lessonsFile = value
+  elseif key == "notes" then course.notes = value
+  elseif key == "workflow" then course.workflow = value:lower()
+  elseif key == "description for" then
+    if not DESCRIPTION_FOR[value:lower()] then return "description for is youtube or udemy" end
+    course.descriptionFor = value:lower()
+  elseif key == "describe with" then course.describeWith = value
+  else return "unknown setting " .. key end
+  return nil
+end
+
 local function obsSetting(obs, key, value)
   if key == "port" then
     local number = whole(value, 1, 65535)
@@ -324,7 +389,8 @@ end
 -- The file's text, or nil without one: { top = { settings for every workflow }, workflows =
 -- { [name] = settings }, keys = { action = "ctrl-alt-x" }, voice, problems }.
 function recording.parse(text)
-  local list = { top = {}, workflows = {}, keys = copy(recording.KEYS), voice = copy(recording.VOICE_DEFAULTS), obs = copy(recording.OBS_DEFAULTS), problems = {}, order = {} }
+  local list = { top = {}, workflows = {}, keys = copy(recording.KEYS), voice = copy(recording.VOICE_DEFAULTS), obs = copy(recording.OBS_DEFAULTS), problems = {}, order = {},
+    course = { lessons = {}, descriptionFor = "youtube" } }
   if text == nil then return list end
   local current, seen, number = nil, {}, 0
   local function problem(line, reason) list.problems[#list.problems + 1] = "line " .. line .. ": " .. reason end
@@ -348,7 +414,8 @@ function recording.parse(text)
       elseif header == "keys" then current = { kind = "keys" }
       elseif header == "voice" then current = { kind = "voice" }
       elseif header == "obs" then current = { kind = "obs" }
-      else problem(number, "unknown section " .. header .. "; it's [workflow NAME], [keys], [obs] or [voice]") end
+      elseif header == "course" then current = { kind = "course" }
+      else problem(number, "unknown section " .. header .. "; it's [workflow NAME], [course], [keys], [obs] or [voice]") end
     elseif plain ~= "" then
       local key, value = plain:match("^([^=]-)%s*=%s*(.-)$")
       key = key and trim(key):lower():gsub("%s+", " ")
@@ -366,6 +433,9 @@ function recording.parse(text)
         else list.keys[key] = value end
       elseif current.kind == "obs" then
         local reason = obsSetting(list.obs, key, value)
+        if reason then problem(number, reason) end
+      elseif current.kind == "course" then
+        local reason = courseSetting(list.course, key, value)
         if reason then problem(number, reason) end
       else
         local reason = voiceSetting(list.voice, key, value)
@@ -578,6 +648,7 @@ function recording.command(words, names)
   for _, action in ipairs(recording.ACTIONS) do
     if first == action then return { action = action } end
   end
+  if first == "continue" or first == "review" or first == "course" then return { action = first } end
   if first == "phone" then return { action = "phone", fresh = tostring(words[2] or ""):lower() == "new" } end
   if first == "start" or first == "setup" or first == "fix" or first == "voice-train" then return { action = first } end
   for _, name in ipairs(names or {}) do
@@ -652,6 +723,170 @@ function recording.fieldOf(key)
     if setting.key == key then return setting.field end
   end
   return nil
+end
+
+-- "1:30", "01:02:03" or "90" as seconds, or nil.
+function recording.seconds(text)
+  local parts = {}
+  for part in tostring(text or ""):gmatch("[^:]+") do
+    if not part:match("^%d+$") then return nil end
+    parts[#parts + 1] = tonumber(part)
+  end
+  if #parts == 0 or #parts > 3 then return nil end
+  local total = 0
+  for _, part in ipairs(parts) do total = total * 60 + part end
+  return total
+end
+
+-- The course's first lesson not yet recorded, and where it is, or nil when all are; recorded
+-- says whether a lesson has kept takes.
+function recording.nextLesson(lessons, recorded)
+  for index, lesson in ipairs(lessons or {}) do
+    if not recorded(lesson) then return lesson, index end
+  end
+  return nil
+end
+
+local function leadingNumber(name)
+  return tonumber(tostring(name):match("^%s*(%d+)"))
+end
+
+-- The notes file for lesson among a folder's names: its own name and .md, else the Markdown
+-- file with the same number in front ("3 caching.md" for "03 Caching"), else the one whose
+-- name holds the lesson's title. nil when none does.
+function recording.findNotes(names, lesson)
+  local wanted = tostring(lesson)
+  local markdown = {}
+  for _, name in ipairs(names or {}) do
+    if name:lower():match("%.md$") or name:lower():match("%.markdown$") then markdown[#markdown + 1] = name end
+  end
+  table.sort(markdown)
+  for _, name in ipairs(markdown) do
+    if name:gsub("%.%w+$", "") == wanted then return name end
+  end
+  local number = leadingNumber(wanted)
+  if number then
+    for _, name in ipairs(markdown) do
+      if leadingNumber(name) == number then return name end
+    end
+  end
+  local title = wanted:gsub("^%s*%d+[%s%.%-_]*", ""):lower()
+  if title ~= "" then
+    for _, name in ipairs(markdown) do
+      local plain = name:lower():gsub("[%-_]", " ")
+      if plain:find(title, 1, true) then return name end
+    end
+  end
+  return nil
+end
+
+-- Warnings while a take records, from what was measured: sample = { freeBytes, skipped,
+-- total (frames), silentSeconds, micMuted, micName, micWas }; limits = the workflow. Each is
+-- { id, text }.
+function recording.healthWarnings(sample, limits)
+  local warnings = {}
+  sample = sample or {}
+  local function warn(id, text) warnings[#warnings + 1] = { id = id, text = text } end
+  if sample.freeBytes and (limits.lowDisk or 0) > 0 and sample.freeBytes < limits.lowDisk * 1e9 then
+    warn("disk", string.format("Disk nearly full: %.1f GB left", sample.freeBytes / 1e9))
+  end
+  if sample.micMuted then warn("muted", "The mic is muted") end
+  if sample.micWas and sample.micName and sample.micWas ~= sample.micName then
+    warn("mic", "The mic changed to " .. sample.micName)
+  end
+  if sample.silentSeconds and (limits.silentAfter or 0) > 0 and sample.silentSeconds >= limits.silentAfter then
+    warn("silent", "Nothing heard for " .. math.floor(sample.silentSeconds) .. " s: is the mic on?")
+  end
+  if sample.total and sample.total >= 300 and (sample.skipped or 0) / sample.total > 0.01 then
+    warn("frames", string.format("OBS dropped %d frames (%.0f%%)", sample.skipped, 100 * sample.skipped / sample.total))
+  end
+  return warnings
+end
+
+-- The warnings to show now: a new one at once, one still true again after every seconds.
+-- shown = { [id] = when it last showed }, changed in place.
+function recording.warningsDue(warnings, shown, now, every)
+  local due = {}
+  for _, warning in ipairs(warnings) do
+    local last = shown[warning.id]
+    if not last or now - last >= (every or 60) then
+      due[#due + 1] = warning
+      shown[warning.id] = now
+    end
+  end
+  return due
+end
+
+-- The take review card's rows: each take with its length and the first words it says, newest
+-- last; first = { [name] = text }, lengths = { [name] = seconds }.
+function recording.reviewRows(takes, lengths, first)
+  local rows = {}
+  for _, name in ipairs(takes or {}) do
+    local said = first and first[name]
+    local hint = lengths and lengths[name] and recording.clock(lengths[name]) or "…"
+    if said then hint = hint .. " · " .. (said == "" and "nothing heard" or ("“" .. (#said > 48 and (said:sub(1, 47) .. "…") or said) .. "”")) end
+    rows[#rows + 1] = { id = name, icon = "󰎈", label = name:gsub("%.%w+$", ""), hint = hint }
+  end
+  return rows
+end
+
+-- An SRT file's text as plain sentences, without numbers and times.
+function recording.srtPlain(text)
+  local words = {}
+  for line in (tostring(text or "") .. "\n"):gmatch("([^\n]*)\n") do
+    local plain = trim(line:gsub("\r", ""))
+    if plain ~= "" and not plain:match("^%d+$") and not plain:match("%-%->") then words[#words + 1] = plain end
+  end
+  return table.concat(words, " ")
+end
+
+-- A lesson's description from what the after steps made: kind is youtube or udemy; info =
+-- { lesson, course, chapters (the chapters file's text), transcript (plain text), summary }.
+-- Without a summary, the transcript's first two sentences stand in.
+function recording.description(kind, info)
+  local title = tostring(info.lesson or ""):gsub("^%s*%d+[%s%.%-_]*", "")
+  if title == "" then title = tostring(info.lesson or "") end
+  local summary = info.summary and trim(info.summary) or nil
+  if not summary or summary == "" then
+    local sentences = {}
+    for sentence in (tostring(info.transcript or "") .. " "):gmatch("(.-[%.%?!])%s") do
+      sentences[#sentences + 1] = trim(sentence)
+      if #sentences == 2 then break end
+    end
+    summary = table.concat(sentences, " ")
+  end
+  local chapters = {}
+  for line in tostring(info.chapters or ""):gmatch("[^\n]+") do
+    local at, name = line:match("^(%S+)%s+(.+)$")
+    if at then chapters[#chapters + 1] = { at = at, name = name } end
+  end
+  local out = {}
+  if kind == "udemy" then
+    if summary ~= "" then out[#out + 1] = summary; out[#out + 1] = "" end
+    if #chapters > 1 then
+      out[#out + 1] = "In this lecture:"
+      for _, chapter in ipairs(chapters) do out[#out + 1] = "- " .. chapter.name end
+    end
+  else
+    out[#out + 1] = title .. (info.course and info.course ~= "" and (" | " .. info.course) or "")
+    out[#out + 1] = ""
+    if summary ~= "" then out[#out + 1] = summary; out[#out + 1] = "" end
+    -- YouTube makes chapters from three or more times, the first at 00:00.
+    if #chapters >= 3 then
+      out[#out + 1] = "Chapters"
+      for _, chapter in ipairs(chapters) do out[#out + 1] = chapter.at .. " " .. chapter.name end
+    end
+  end
+  while out[#out] == "" do out[#out] = nil end
+  return table.concat(out, "\n") .. "\n"
+end
+
+-- What describe with is asked, on its stdin.
+function recording.describePrompt(kind, info)
+  return "Write a " .. (kind == "udemy" and "Udemy lecture" or "YouTube video") .. " description for the lesson \""
+    .. tostring(info.lesson) .. "\"" .. (info.course and (" of the course \"" .. info.course .. "\"") or "")
+    .. ". Two or three plain sentences on what it teaches, in the transcript's language, with no hype and no hashtags. Print only the description.\n\nTranscript:\n"
+    .. tostring(info.transcript or "") .. "\n"
 end
 
 -- What the bar shows: "● take 3", "rec 3 · 2 kept" between takes, or nil while off.
@@ -733,6 +968,23 @@ if arg and arg[0] and arg[0]:match("recording%.lua$") then
       for _, segment in ipairs(segmentsFrom(arg[index], tonumber(arg[index + 1] or "0"))) do segments[#segments + 1] = segment end
     end
     io.write(recording.srt(segments))
+  elseif arg[1] == "description" or arg[1] == "prompt" then
+    -- description <youtube|udemy> <lesson> <chapters file> <srt file> [summary file], or
+    -- prompt <youtube|udemy> <lesson> <srt file>; the course's name in OMV_COURSE.
+    local course = os.getenv("OMV_COURSE")
+    if course == "" then course = nil end
+    if arg[1] == "prompt" then
+      io.write(recording.describePrompt(arg[2], { lesson = arg[3], course = course, transcript = recording.srtPlain(readFile(arg[4] or "")) }))
+    else
+      io.write(recording.description(arg[2], { lesson = arg[3], course = course, chapters = readFile(arg[4] or ""),
+        transcript = recording.srtPlain(readFile(arg[5] or "")), summary = arg[6] and readFile(arg[6]) or nil }))
+    end
+  elseif arg[1] == "course" then
+    -- The course's name, description kind and describe with, a line each, from the file.
+    local course = recording.parse(readFile(arg[2] or recording.PATH)).course
+    print(course.name or "")
+    print(course.descriptionFor or "youtube")
+    print(course.describeWith or "")
   elseif arg[1] == "check" then
     local list = recording.parse(readFile(arg[2] or recording.PATH))
     for _, problem in ipairs(list.problems) do print(problem) end

@@ -8,7 +8,11 @@
 local obsws = require("obsws")
 local recording = require("recording")
 
-local recorder = { name = "obs", extension = "mp4" }
+-- hearsMic: OBS's meter says when the mic hears you, kept in lastVoice, for the silence check.
+local recorder = { name = "obs", extension = "mp4", hearsMic = true, lastVoice = nil }
+
+-- A peak above this, about -30 dB, is a voice rather than the room.
+local VOICE_PEAK = 0.03
 
 local BUNDLE = "com.obsproject.obs-studio"
 local PASSWORD_FILE = os.getenv("HOME") .. "/.local/state/omv/obs-password"
@@ -73,6 +77,16 @@ local function request(kind, data, done)
 end
 
 local function onEvent(read)
+  if read.event == "InputVolumeMeters" then
+    for _, input in ipairs(read.data.inputs or {}) do
+      if input.inputName == "Mic" then
+        for _, channel in ipairs(input.inputLevelsMul or {}) do
+          if (channel[2] or 0) > VOICE_PEAK then recorder.lastVoice = hs.timer.secondsSinceEpoch() end
+        end
+      end
+    end
+    return
+  end
   if read.event == "RecordStateChanged" then
     local state = read.data.outputState
     if state == "OBS_WEBSOCKET_OUTPUT_STARTED" then recordingNow = true end
@@ -225,6 +239,21 @@ function recorder.stop(done)
 end
 
 function recorder.isRecording() return recordingNow end
+
+-- For the checks while recording: done({ skipped, total, freeBytes }), or done() when OBS
+-- doesn't answer.
+function recorder.stats(done)
+  if not identified then return done() end
+  request("GetStats", nil, function(read)
+    if not read.ok then return done() end
+    local data = read.data
+    done({
+      skipped = (data.outputSkippedFrames or 0) + (data.renderSkippedFrames or 0),
+      total = (data.outputTotalFrames or 0) + (data.renderTotalFrames or 0),
+      freeBytes = data.availableDiskSpace and data.availableDiskSpace * 1024 * 1024 or nil,
+    })
+  end)
+end
 
 function recorder.scene(name)
   if not identified then return true end

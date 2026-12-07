@@ -535,9 +535,30 @@ engine    = chatterbox              # or elevenlabs, personal-voice
 languages = tr-TR, en-US            # the first is for captions and your voice
 ```
 
-Every setting: `like`, `recorder` (obs, mac, app, none), `stage`, `aspect`, `fit`, `takes` (files, marks, off), `countdown` (0–10), `folder`, `scrapped` (keep, delete), `dnd`, `music` (pause, leave), `notices` (hold, leave), `hide`, `hide workspaces`, `bar` (hidden, dot, leave), `font size`, `notes` (a Markdown file, presenter, off), `notes on` (a screen, or phone), `notes at` (top, bottom), `notes follow` (keys, voice), `prompter size`, `prompter port`, `phone taps` (off, keep, next), `notes lines`, `notes size`, `mirror`, `voice` (me, clone), `after`, `open in`, `run`, `scene`, `scene 1`–`scene 4` and `camera on`. `omv doctor` names a line it can't read. Saved, the file is read when the next workflow starts.
+Every setting: `like`, `recorder` (obs, mac, app, none), `stage`, `aspect`, `fit`, `takes` (files, marks, off), `countdown` (0–10), `folder`, `scrapped` (keep, delete), `dnd`, `music` (pause, leave), `notices` (hold, leave), `hide`, `hide workspaces`, `bar` (hidden, dot, leave), `font size`, `notes` (a Markdown file, presenter, off), `notes on` (a screen, or phone), `notes at` (top, bottom), `notes follow` (keys, voice), `prompter size`, `prompter port`, `phone taps` (off, keep, next), `review` (on, off), `checks` (on, off), `low disk` (GB), `silent after` (seconds), `thumbnail at`, `notes lines`, `notes size`, `mirror`, `voice` (me, clone), `after`, `open in`, `run`, `scene`, `scene 1`–`scene 4` and `camera on`. `omv doctor` names a line it can't read. Saved, the file is read when the next workflow starts.
+
+**A course, in order.** List the lessons once, under `[course]`, and omv knows which comes next: the Record card's first row is **Next: 04 Load balancing**, and `omv record continue` starts it. **Lessons…** there, or `omv record course`, lists them all, with a tick on each that has kept takes.
+
+```ini
+[course]
+name     = Software Architecture       # in descriptions
+workflow = code                        # the lessons' workflow, unless a line names its own
+notes    = ~/Course/notes              # each lesson's notes are found in this folder
+lesson   = 01 Intro | talking-head
+lesson   = 02 Layers
+lesson   = 03 Caching
+lessons  = ~/Course/lessons.txt        # or, as well, a file of one lesson a line
+description for = youtube              # or udemy
+describe with   = claude -p            # optional: writes the description's summary
+```
+
+A lesson's notes are found by name: `03 Caching.md` first, then the Markdown file with the same number in front, such as `3-caching.md`, then one whose name holds the title. `notes` can also be a template such as `~/Course/{lesson}/script.md`; a workflow's own `notes` wins over the course's. A lesson counts as recorded once its folder has a kept take.
 
 **Takes.** `takes = files`, the default, makes `take-01`, `take-02` … in the lesson's folder; a lesson continued another day carries on from the highest number, scrapped ones included. `takes = marks` records one long file instead, and Ctrl+Option+X marks a retake in it, for tools that cut retakes for you, such as Descript or Gling. Each take's marks are in a `.marks` file beside it.
+
+**Checks while recording.** Every few seconds while a take records, omv checks what would spoil it and says so on the notes' screen and the phone, never on the stage: the disk below `low disk` (5 GB unless set), the mic muted or changed, such as to AirPods that just connected, and, with OBS, more than 1% of frames dropped. Silence for `silent after` seconds (10 unless set) is told when something hears the mic: OBS's meter on its Mic input, or `notes follow = voice`. A warning that stays true shows again each minute. `checks = off` turns them off.
+
+**Reviewing takes.** When a workflow with takes stops, the take review card lists the lesson's kept takes with their length and, as soon as they're heard, their first words. Space plays the selected take in Quick Look, Backspace scraps it to `scrapped/`, and **Done** runs the after steps on what's left. Escape leaves the takes as they are; **Review the last takes…** in the Record card, or `omv record review`, brings the card back. `review = off` runs the after steps at once, as before.
 
 **Notes.** `notes` names a lesson's Markdown file: headings, sentences and list items become steps, shown a few at a time in a strip at the top of the `notes on` screen, under the camera, or at its bottom. Saved in an editor, it changes at once. `notes follow = voice` moves them on as you speak, through dictation's speech model on the Mac: once the end of a line is heard, the next one comes up, and a line you skip is caught up by its first words; Ctrl+Option+N and P still work. It listens only while a take records, in `[voice]`'s first language. `mirror = on` flips it for a mirror-glass prompter. Put the notes on a screen that isn't recorded: macOS 15.4 and later no longer keep a window out of a screen recording when it asks, so a strip on the stage would be recorded.
 
@@ -571,10 +592,12 @@ No app is needed: while the workflow is on, Hammerspoon serves the page on your 
 | `chapters` | `03 Caching chapters.txt`, ready for YouTube, from the takes and marks, also written into the joined video |
 | `captions` | `03 Caching.srt`, heard on the Mac with macOS's speech models, as dictation uses |
 | `cut silence` | `03 Caching cut.mov` without the pauses, with [auto-editor](https://github.com/WyattBlue/auto-editor) when it's installed |
+| `thumbnail` | `03 Caching thumbnail.jpg`, 1280 wide: a telling frame from the first minutes, picked by ffmpeg's thumbnail filter, or the one at `thumbnail at = 1:30` |
+| `description` | `03 Caching description.txt` for `[course]`'s `description for`: YouTube's has the title, a summary and the chapters from 00:00; Udemy's a summary and what the lecture covers. The summary is the captions' first sentences, or what `describe with`, such as `claude -p`, writes from the transcript |
 | `open in` | The joined video in the app `open in =` names |
 | `run` | Your own command, given the lesson folder and the joined video |
 
-`omv record join <folder>`, `captions`, `chapters` and `normalize` run one step by hand.
+`omv record join <folder>`, `captions`, `chapters`, `normalize`, `thumbnail` and `description` run one step by hand. For a description, put `chapters` and `captions` before it.
 
 **Your cloned voice.** Only your own: the voice is made from takes of you reading, recorded through omv.
 

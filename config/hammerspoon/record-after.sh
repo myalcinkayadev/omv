@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # Usage: record-after.sh <lesson folder>
 # A recording workflow's after steps on a lesson's kept takes, in this order whatever order
-# they're written in: narrate, join, normalize, chapters, captions, cut silence, open in, run. Each is
+# they're written in: narrate, join, normalize, chapters, captions, cut silence, thumbnail,
+# description, open in, run. Each is
 # named in OMV_STEPS, comma-separated. The takes are never changed: every step writes beside
 # them, named after the folder, such as "03 Caching.mp4", ".srt" and " chapters.txt".
 # OMV_LANGUAGE is the captions' language (en-US unless set), OMV_RUN a command given the
 # folder and the joined video, OMV_OPEN_IN an app's name. narrate says each take's .notes in
-# your cloned voice through clone-voice.sh, which reads OMV_VOICE_*. Prints one line for the
-# notice.
+# your cloned voice through clone-voice.sh, which reads OMV_VOICE_*. thumbnail takes a frame
+# at OMV_THUMBNAIL_AT seconds, or a telling one from the first minutes; description writes
+# OMV_DESCRIPTION_FOR's (youtube or udemy) text from the chapters and captions, its summary by
+# OMV_DESCRIBE_WITH, a command given the prompt on stdin, when set. OMV_COURSE names the
+# course. Prints one line for the notice.
 
 set -uo pipefail
 
@@ -130,6 +134,41 @@ if wants cutsilence; then
   else
     echo "cut silence needs auto-editor: pipx install auto-editor" >&2
   fi
+fi
+
+if wants thumbnail; then
+  need ffmpeg "Thumbnails"
+  source_file=$joined
+  [ -f "$source_file" ] || source_file=${takes[0]}
+  thumbnail="$folder/$lesson thumbnail.jpg"
+  if [ -n "${OMV_THUMBNAIL_AT:-}" ]; then
+    ffmpeg -nostdin -v error -y -ss "$OMV_THUMBNAIL_AT" -i "$source_file" -frames:v 1 -vf "scale=1280:-2" -q:v 2 "$thumbnail"
+  else
+    # ffmpeg's thumbnail filter picks the frame most like the others in each batch: one that
+    # shows the lesson, not a fade or a blink. Only the first minutes are read.
+    ffmpeg -nostdin -v error -y -ss 3 -t 180 -i "$source_file" -vf "thumbnail=120,scale=1280:-2" -frames:v 1 -q:v 2 "$thumbnail"
+  fi && [ -s "$thumbnail" ] && done_steps+=("thumbnail") || echo "ffmpeg couldn't take a thumbnail" >&2
+fi
+
+if wants description; then
+  # Run by hand, the course's settings come from the file.
+  if [ -z "${OMV_DESCRIPTION_FOR:-}" ]; then
+    { read -r file_course; read -r OMV_DESCRIPTION_FOR; read -r file_describe; } < <(cd "$HERE" && luajit recording.lua course)
+    OMV_COURSE=${OMV_COURSE:-$file_course}
+    OMV_DESCRIBE_WITH=${OMV_DESCRIBE_WITH:-${file_describe/#\~/$HOME}}
+    export OMV_COURSE
+  fi
+  kind=${OMV_DESCRIPTION_FOR:-youtube}
+  summary_file=""
+  if [ -n "${OMV_DESCRIBE_WITH:-}" ] && [ -f "$folder/$lesson.srt" ]; then
+    (cd "$HERE" && luajit recording.lua prompt "$kind" "$lesson" "$folder/$lesson.srt") \
+      | /bin/sh -c "$OMV_DESCRIBE_WITH" > "$work/summary" 2>/dev/null \
+      && [ -s "$work/summary" ] && summary_file="$work/summary" \
+      || echo "describe with failed; the description starts with the lesson's first sentences" >&2
+  fi
+  (cd "$HERE" && luajit recording.lua description "$kind" "$lesson" "$folder/$lesson chapters.txt" "$folder/$lesson.srt" ${summary_file:+"$summary_file"}) \
+    > "$folder/$lesson description.txt"
+  done_steps+=("description")
 fi
 
 if wants openin && [ -n "${OMV_OPEN_IN:-}" ]; then

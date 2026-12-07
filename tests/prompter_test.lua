@@ -35,4 +35,6 @@ local last = prompter.state(steps, #steps, { size = 30, taps = "off" }, nil, 1)
 check.that("should stop at the last line", last.lines[#last.lines].current and last.taps == false and last.phase == "off")
 check.that("should send no lines without notes", #prompter.state({}, 1, { size = 30 }).lines == 0)
 
+check.that("should send a warning to show", prompter.state({}, 1, { size = 30 }, { warning = "The mic is muted" }).warning == "The mic is muted")
+
 check.finish()

@@ -335,6 +335,12 @@ local SCRIPT = [[
       event.preventDefault();
       return send("tab", shown[selected] ? shown[selected].dataset.id : "");
     }
+    // A card that asks for Space, such as the take review playing a take, hears it before
+    // anything is typed.
+    if (event.key === " " && query === "" && document.body.dataset.space !== undefined) {
+      event.preventDefault();
+      return send("space", shown[selected] ? shown[selected].dataset.id : "");
+    }
     // A card in step mode, the display profile editor, steps the row's value with Left and Right,
     // sent as "1:layout" or "-1:layout".
     if ((event.key === "ArrowRight" || event.key === "ArrowLeft") && document.body.dataset.step !== undefined) {
@@ -462,7 +468,8 @@ end
 -- passage is text shown whole above the rows, wrapped, such as a translation; a quote, smaller
 -- and grey above it, is what it came from. A row's key picks it with Cmd held.
 -- A card with calc = true, such as the palette, works out a typed sum in its first row.
--- A card with tab sends tab and the selected row on Tab. A card with step, the display
+-- A card with tab sends tab and the selected row on Tab; one with space sends space and the
+-- selected row on Space while nothing is typed. A card with step, the display
 -- profile editor, sends step on Left and Right instead of picking or going back.
 local function subHtml(sub)
   if not sub then return "" end
@@ -503,7 +510,7 @@ function card.html(screen)
   end
   return "<!doctype html><meta charset=utf-8><style>" .. card.STYLE .. "</style>"
     .. '<body class="' .. (screen.compact and "compact" or "") .. (screen.footer and " footed" or "") .. '" data-selected="' .. (screen.selected or 1) .. '"'
-    .. (screen.input and " data-input" or "") .. (screen.tab and " data-tab" or "") .. (screen.step and " data-step" or "") .. (calc and " data-calc" or "") .. (screen.files and " data-files" or "") .. (screen.sounds and " data-sounds" or "")
+    .. (screen.input and " data-input" or "") .. (screen.tab and " data-tab" or "") .. (screen.space and " data-space" or "") .. (screen.step and " data-step" or "") .. (calc and " data-calc" or "") .. (screen.files and " data-files" or "") .. (screen.sounds and " data-sounds" or "")
     .. (screen.clearable and " data-clear" or "") .. (screen.query and (' data-query="' .. card.escape(screen.query) .. '"') or "") .. ">"
     .. '<div class="prompt empty" data-prompt="' .. card.escape(screen.prompt) .. '"><span class=text></span>'
     .. "<span class=caret></span>"

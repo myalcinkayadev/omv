@@ -21,6 +21,7 @@ local DICTATE = hs.configdir .. "/dictate.sh"
 local LAST_LESSON = shell.STATE_DIR .. "/recording-last-lesson"
 local voice = require("voice")
 local recnotes = require("recnotes")
+local dictation = require("dictation")
 local ownmic = require("ownmic")
 
 local RECORDERS = {
@@ -37,6 +38,7 @@ feature.notes = nil
 -- started, marks, notesLine, keys, list }.
 local session = nil
 local countdownTimer = nil
+local healthTimer = nil
 local phone = nil
 local stageScreen
 local dot = nil
@@ -131,7 +133,7 @@ end
 local function pushPhone()
   if not (phone and session and session.phone and feature.notes) then return end
   phone.update(feature.notes.steps(), feature.notes.line(),
-    { phase = session.phase, take = session.take, kept = session.kept, countdown = session.countingDown })
+    { phase = session.phase, take = session.take, kept = session.kept, countdown = session.countingDown, warning = session.warning })
 end
 
 local function showBar()
@@ -224,6 +226,11 @@ local function startFollow()
     own.buffer = own.buffer .. (out or "")
     for line in own.buffer:gmatch("([^\n]*)\n") do
       local text = line:match("^partial\t(.*)$")
+      local message = dictation.parse(line)
+      if message and message.kind == "level" and message.level and session
+        and dictation.isVoice(dictation.levelOf(message.level)) then
+        session.lastVoice = hs.timer.secondsSinceEpoch()
+      end
       if text then
         if #text < own.from then own.from = 0 end
         local at, moved = recnotes.follow(feature.notes.steps(), feature.notes.line(), text:sub(own.from + 1))
@@ -240,6 +247,70 @@ local function startFollow()
   end, { "listen", language, "transcriber" })
   ownmic.set("recording-notes", true)
   own.task:start()
+end
+
+-- Free space on the volume that holds path, in bytes, or nil.
+local function freeBytes(path)
+  local best, free = "", nil
+  for mount, info in pairs(hs.host.volumeInformation() or {}) do
+    if path:sub(1, #mount) == mount and #mount > #best then
+      best = mount
+      free = info.NSURLVolumeAvailableCapacityForImportantUsageKey or info.NSURLVolumeAvailableCapacityKey
+    end
+  end
+  return free
+end
+
+-- A warning on the notes' screen, never the stage, and on the phone.
+local function showWarning(text)
+  if not session then return end
+  session.warning = text
+  pushPhone()
+  local stage = stageScreen(session.workflow)
+  local screen = session.notesScreen ~= stage and session.notesScreen or nil
+  if screen then
+    hs.alert.show("⚠ " .. text, { textSize = 22, fillColor = { red = 0.55, green = 0.3, blue = 0, alpha = 0.92 } }, screen, 4)
+  end
+  hs.timer.doAfter(8, function()
+    if session and session.warning == text then
+      session.warning = nil
+      pushPhone()
+    end
+  end)
+end
+
+-- While a take records, every few seconds: the disk, the mic, and OBS's dropped frames.
+local function stopHealth()
+  if healthTimer then healthTimer:stop() end
+  healthTimer = nil
+end
+
+local function startHealth()
+  stopHealth()
+  if not (session and session.workflow.checks) then return end
+  local device = hs.audiodevice.defaultInputDevice()
+  session.micWas, session.shownWarnings, session.lastVoice = device and device:name(), {}, nil
+  healthTimer = hs.timer.doEvery(5, function()
+    if not session or session.phase ~= "recording" then return stopHealth() end
+    local now = hs.timer.secondsSinceEpoch()
+    local input = hs.audiodevice.defaultInputDevice()
+    local sample = {
+      freeBytes = freeBytes(session.folder), micWas = session.micWas,
+      micName = input and input:name(), micMuted = input and input:inputMuted() or false,
+    }
+    -- Silence is only told when something hears the mic: OBS's meter or the notes following.
+    local voiceAt = session.recorder.lastVoice or session.lastVoice
+    local hearing = session.recorder.hearsMic or follower ~= nil
+    if hearing and session.workflow.voice ~= "clone" then sample.silentSeconds = now - math.max(voiceAt or 0, session.started or now) end
+    local function report(extra)
+      if not session then return end
+      for key, value in pairs(extra or {}) do sample[key] = value end
+      for _, warning in ipairs(recording.warningsDue(recording.healthWarnings(sample, session.workflow), session.shownWarnings, now, 60)) do
+        showWarning(warning.text)
+      end
+    end
+    if session.recorder.stats then session.recorder.stats(report) else report() end
+  end)
 end
 
 local function takePath()
@@ -276,6 +347,7 @@ local function startTake()
       session.phase, session.started, session.marks, session.path = "recording", hs.timer.secondsSinceEpoch(), {}, path
       showBar()
       startFollow()
+      startHealth()
       emit("take-started", { take = session.take, file = path })
     end)
   end)
@@ -297,6 +369,7 @@ local function stopTake(done)
   end
   if session.phase ~= "recording" then return done(nil) end
   stopFollow()
+  stopHealth()
   session.phase = "stopping"
   local marks = session.marks
   session.recorder.stop(function(file)
@@ -438,6 +511,69 @@ local function notesScreen(workflow, stage)
   return stage
 end
 
+-- A lesson's notes: the template filled in, or, when no file is there, the Markdown file in
+-- its folder with the lesson's number or title. A folder alone is searched the same way.
+function feature.notesFor(template, workflow, lesson)
+  local path = expand(recording.folder({ folder = template, name = workflow.name }, lesson, shell.HOME, os.time()))
+  local attributes = hs.fs.attributes(path)
+  if attributes and attributes.mode == "file" then return path end
+  local folder = (attributes and attributes.mode == "directory") and path or path:match("^(.*)/[^/]*$")
+  local found = folder and recording.findNotes(listFolder(folder), lesson)
+  return found and (folder .. "/" .. found) or path
+end
+
+-- The course's lessons, in order: the [course] lesson lines, then its lessons file's.
+local function courseLessons(list)
+  local lessons = {}
+  for _, lesson in ipairs(list.course.lessons) do lessons[#lessons + 1] = lesson end
+  if list.course.lessonsFile then
+    for _, lesson in ipairs(recording.parseLessons(shell.readText(expand(list.course.lessonsFile)))) do lessons[#lessons + 1] = lesson end
+  end
+  return lessons
+end
+
+local function lessonWorkflow(list, lesson)
+  return lesson.workflow or list.course.workflow or "lecture"
+end
+
+-- Whether a lesson has kept takes in its folder.
+local function recorded(list, lesson)
+  local workflow = recording.resolve(list, lessonWorkflow(list, lesson))
+  if not workflow then return false end
+  return #recording.keptTakes(listFolder(recording.folder(workflow, lesson.name, shell.HOME, os.time()))) > 0
+end
+
+-- omv record continue: the course's next lesson not yet recorded, with its workflow.
+function feature.continue()
+  local list = recording.parse(shell.readText(recording.PATH))
+  local lessons = courseLessons(list)
+  if #lessons == 0 then return shell.alert("No lessons: list them under [course] in ~/.config/omv/recording", 2) end
+  local lesson = recording.nextLesson(lessons, function(each) return recorded(list, each) end)
+  if not lesson then return shell.alert("Every lesson has takes; omv record course lists them", 2) end
+  feature.begin(lessonWorkflow(list, lesson), lesson.name)
+end
+
+-- The course's lessons, each marked once it has takes; Enter records one.
+function feature.course()
+  local list = recording.parse(shell.readText(recording.PATH))
+  local lessons = courseLessons(list)
+  if #lessons == 0 then return shell.alert("No lessons: list them under [course] in ~/.config/omv/recording", 2) end
+  local rows, nextIndex = {}, nil
+  for index, lesson in ipairs(lessons) do
+    local done = recorded(list, lesson)
+    if not done and not nextIndex then nextIndex = index end
+    rows[#rows + 1] = { id = tostring(index), icon = done and "󰄬" or "󰻃", tone = done and "ok" or nil, label = lesson.name,
+      hint = lessonWorkflow(list, lesson) .. (done and " · recorded" or (index == nextIndex and " · next" or "")) }
+  end
+  local screen = { prompt = (list.course.name or "Course") .. "…", rows = rows, selected = nextIndex or 1 }
+  shell.show("recording-course", shell.centered(shell.MENU_WIDTH + 160, shell.listHeight(#rows, shell.LIST_VISIBLE_ROWS)), card.html(screen), function(message)
+    if message.type ~= "choose" then return shell.close() end
+    shell.close()
+    local lesson = lessons[tonumber(message.id)]
+    if lesson then hs.timer.doAfter(0.2, function() feature.begin(lessonWorkflow(list, lesson), lesson.name) end) end
+  end)
+end
+
 -- notes on = phone: serves the prompter and, the first time or with fresh, shows its link's
 -- QR code on a screen that isn't recorded.
 function feature.startPhone(fresh)
@@ -475,10 +611,12 @@ function feature.begin(name, lesson)
   session.notesScreen = notesScreen(workflow, stage)
   if workflow.takes ~= "off" then
     mkdir(shell.STATE_DIR)
-    writeFile(LAST_LESSON, session.folder .. "\n")
+    writeFile(LAST_LESSON, session.folder .. "\n" .. workflow.name .. "\n")
   end
-  if workflow.notes and workflow.notes ~= "presenter" and feature.notes then
-    local notesPath = expand(recording.folder({ folder = workflow.notes, name = workflow.name }, lesson, shell.HOME, os.time()))
+  local notesTemplate = workflow.notes
+  if notesTemplate == nil and list.course.notes then notesTemplate = list.course.notes end
+  if notesTemplate and notesTemplate ~= "presenter" and feature.notes then
+    local notesPath = feature.notesFor(notesTemplate, workflow, lesson)
     if workflow.notes == "voice-script" then
       notesPath = hs.configdir .. "/voice-script-" .. voice.code(list.voice.languages[1]) .. ".md"
       if not hs.fs.attributes(notesPath) then notesPath = hs.configdir .. "/voice-script-en.md" end
@@ -538,13 +676,124 @@ function feature.leave()
     showBar()
     emit("leave", { workflow = ending.workflow.name, lesson = ending.lesson, folder = ending.folder, kept = ending.kept })
     local steps = ending.workflow.after or {}
-    if ending.workflow.takes ~= "off" and #steps > 0 and #recording.keptTakes(listFolder(ending.folder)) > 0 then
+    local hasTakes = ending.workflow.takes ~= "off" and #recording.keptTakes(listFolder(ending.folder)) > 0
+    if hasTakes and ending.workflow.review and ending.workflow.takes == "files" then
+      shell.alert("Recording off", 0.8)
+      hs.timer.doAfter(0.4, function() feature.review(ending.folder, ending.workflow, ending.list) end)
+    elseif hasTakes and #steps > 0 then
       feature.after(ending.folder, ending.workflow, ending.list)
       shell.alert("Recording off · " .. table.concat(steps, ", ") .. " running", 1.6)
     else
       shell.alert("Recording off", 1.2)
     end
   end)
+end
+
+-- The take review: each kept take with its length and first words; Space plays one in Quick
+-- Look, Backspace scraps it, and Done runs the after steps on what's left.
+local reviewed = {}
+local quickLook = nil
+
+local function playTake(file)
+  if quickLook and quickLook:isRunning() then quickLook:terminate() end
+  quickLook = hs.task.new("/usr/bin/qlmanage", function()
+    quickLook = nil
+  end, { "-p", file })
+  quickLook:start()
+end
+
+-- Each take's length and first words, once, one take after another, in the background;
+-- changed is called when they're all known.
+local learning = {}
+local function learnTakes(folder, takes, language, changed)
+  if learning[folder] then return end
+  local queue = {}
+  for _, name in ipairs(takes) do
+    if not reviewed[folder .. "/" .. name] then queue[#queue + 1] = name end
+  end
+  local function nextTake()
+    local name = table.remove(queue, 1)
+    if not name then
+      learning[folder] = nil
+      return changed()
+    end
+    local file = folder .. "/" .. name
+    local wav = os.tmpname() .. ".wav"
+    shell.execute("/opt/homebrew/bin/ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 " .. quote(file)
+      .. "; /opt/homebrew/bin/ffmpeg -nostdin -v error -y -t 25 -i " .. quote(file) .. " -vn -ac 1 -ar 16000 " .. quote(wav)
+      .. " && " .. quote(DICTATE) .. " file " .. quote(wav) .. " " .. quote(language) .. " | head -3; rm -f " .. quote(wav), function(output)
+      local seen = { length = tonumber((output or ""):match("^%s*([%d%.]+)")), first = "" }
+      for line in (output or ""):gmatch("[^\n]+") do
+        local text = line:match("^segment\t[%d%.]+\t[%d%.]+\t(.*)$")
+        if text and seen.first == "" then seen.first = text end
+      end
+      reviewed[file] = seen
+      nextTake()
+    end)
+  end
+  if #queue == 0 then return end
+  learning[folder] = true
+  nextTake()
+end
+
+local REVIEW_FOOTER = { { key = "Space", text = "play" }, { key = "⌫", text = "scrap" }, { key = "Enter", text = "on Done, join" }, { key = "Esc", text = "later" } }
+
+function feature.review(folder, workflow, list, selected)
+  local takes = recording.keptTakes(listFolder(folder))
+  if #takes == 0 then return shell.alert("No kept takes in " .. folder:match("[^/]+$"), 1.4) end
+  local lengths, first = {}, {}
+  for _, name in ipairs(takes) do
+    local seen = reviewed[folder .. "/" .. name]
+    if seen then lengths[name], first[name] = seen.length, seen.first end
+  end
+  local steps = workflow.after or {}
+  local rows = { { id = "-done", icon = "󰄬", tone = "ok", label = "Done",
+    hint = #steps > 0 and table.concat(steps, ", ") or "no after steps" } }
+  for _, row in ipairs(recording.reviewRows(takes, lengths, first)) do rows[#rows + 1] = row end
+  local screen = { prompt = "Takes of " .. folder:match("[^/]+$") .. "…", rows = rows, space = true, clearable = true,
+    footer = REVIEW_FOOTER, selected = selected }
+  local frame = shell.centered(shell.LIST_WIDTH, shell.listHeight(#rows, shell.LIST_VISIBLE_ROWS) + 30)
+  local function indexOf(id)
+    for index, row in ipairs(rows) do if row.id == id then return index end end
+    return 1
+  end
+  shell.show("recording-review", frame, card.html(screen), function(message)
+    local id = message.id or ""
+    if message.type == "close" then
+      shell.close()
+      return shell.alert("Takes kept · omv record review or join \"" .. folder:match("[^/]+$") .. "\" later", 2)
+    end
+    if id == "-done" and message.type == "choose" then
+      shell.close()
+      if #steps == 0 then return end
+      feature.after(folder, workflow, list)
+      return shell.alert(table.concat(steps, ", ") .. " running", 1.4)
+    end
+    if id == "-done" or id == "" then return end
+    if message.type == "space" or message.type == "choose" then return playTake(folder .. "/" .. id) end
+    if message.type == "clear" then
+      local file = folder .. "/" .. id
+      local marks = file:gsub("%.%w+$", ".marks")
+      mkdir(folder .. "/scrapped")
+      os.rename(file, folder .. "/scrapped/" .. id)
+      os.rename(marks, folder .. "/scrapped/" .. marks:match("[^/]+$"))
+      emit("take-scrapped", { file = file })
+      return feature.review(folder, workflow, list, math.max(1, indexOf(id) - 1))
+    end
+  end)
+  learnTakes(folder, takes, (list.voice.languages[1] or "en-US"), function()
+    if shell.isOpen("recording-review") then feature.review(folder, workflow, list, selected) end
+  end)
+end
+
+-- omv record review: the last lesson's takes.
+function feature.reviewLast()
+  local text = shell.readText(LAST_LESSON) or ""
+  local folder, name = text:match("^([^\n]+)\n?([^\n]*)")
+  if not folder then return shell.alert("Record a lesson first", 1.4) end
+  local list = recording.parse(shell.readText(recording.PATH))
+  local workflow = recording.resolve(list, name ~= "" and name or "lecture") or recording.resolve(list, "lecture")
+  feature.review(folder, workflow, list)
 end
 
 -- Runs the after steps on a lesson folder in the background, at low priority.
@@ -554,6 +803,9 @@ function feature.after(folder, workflow, list)
     OMV_LESSON = folder, OMV_STEPS = steps, OMV_RUN = expand(workflow.run or ""), OMV_OPEN_IN = workflow.openIn or "",
     OMV_LANGUAGE = (list and list.voice.languages[1]) or "en-US", HOME = shell.HOME,
     OMV_VOICE_ENGINE = list and list.voice.engine or "chatterbox", OMV_VOICE_LANGUAGE = (list and list.voice.languages[1]) or "en-US",
+    OMV_THUMBNAIL_AT = workflow.thumbnailAt and tostring(workflow.thumbnailAt) or "",
+    OMV_DESCRIPTION_FOR = list and list.course.descriptionFor or "youtube", OMV_COURSE = list and list.course.name or "",
+    OMV_DESCRIBE_WITH = list and list.course.describeWith and expand(list.course.describeWith) or "",
     OMV_VOICE_ID = list and list.voice.voiceId or "", OMV_VOICE_REFERENCE = list and list.voice.reference or "", PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
   }
   local task = hs.task.new("/usr/bin/nice", function(code, output, errors)
@@ -578,6 +830,9 @@ function feature.command(words)
   if parsed.action == "setup" then return feature.setup(list) end
   if parsed.action == "fix" then return feature.fixLine() end
   if parsed.action == "voice-train" then return feature.train() end
+  if parsed.action == "continue" then return feature.continue() end
+  if parsed.action == "course" then return feature.course() end
+  if parsed.action == "review" then return feature.reviewLast() end
   if parsed.action == "phone" then
     if not (session and session.phone) then return shell.alert("Turn on a workflow with notes on = phone first", 1.8) end
     return feature.startPhone(parsed.fresh)
@@ -760,11 +1015,22 @@ function feature.open()
   if session then
     rows[#rows + 1] = { id = "-leave", icon = "󰙧", label = "Stop recording " .. session.workflow.name, hint = session.lesson }
   end
+  local lessons = courseLessons(list)
+  if not session and #lessons > 0 then
+    local nextOne = recording.nextLesson(lessons, function(each) return recorded(list, each) end)
+    if nextOne then
+      rows[#rows + 1] = { id = "-next", icon = "󰐊", tone = "ok", label = "Next: " .. nextOne.name, hint = lessonWorkflow(list, nextOne) }
+    end
+    rows[#rows + 1] = { id = "-course", icon = "󰂺", label = "Lessons…", hint = (list.course.name or "the course") .. " · " .. #lessons }
+  end
   for _, name in ipairs(recording.names(list)) do
     local workflow = recording.resolve(list, name)
     if workflow then
       rows[#rows + 1] = { id = name, icon = "󰻃", label = name, hint = workflow.recorder .. (workflow.takes ~= "off" and " · takes" or "") }
     end
+  end
+  if not session and shell.readText(LAST_LESSON) then
+    rows[#rows + 1] = { id = "-review", icon = "󰎈", label = "Review the last takes…", hint = ((shell.readText(LAST_LESSON) or ""):match("([^/\n]+)\n") or "") }
   end
   rows[#rows + 1] = { id = "-settings", icon = "󰒓", label = "Edit workflows…", hint = "← → in each" }
   local screen = { prompt = "Record…", rows = rows }
@@ -772,6 +1038,9 @@ function feature.open()
     if message.type ~= "choose" then return shell.close() end
     shell.close()
     if message.id == "-leave" then return feature.leave() end
+    if message.id == "-next" then return hs.timer.doAfter(0.2, feature.continue) end
+    if message.id == "-course" then return hs.timer.doAfter(0.2, feature.course) end
+    if message.id == "-review" then return hs.timer.doAfter(0.2, feature.reviewLast) end
     if message.id == "-settings" then return hs.timer.doAfter(0.2, function() editWorkflows() end) end
     hs.timer.doAfter(0.2, function() askLesson(message.id) end)
   end)

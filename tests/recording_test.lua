@@ -181,4 +181,61 @@ check.that("should refuse taps it doesn't know", recording.parse("phone taps = s
 check.that("should refuse a port below 1024", recording.parse("prompter port = 80\n").problems[1] ~= nil)
 check.that("should read omv record phone new", recording.command({ "phone", "new" }, names).fresh == true and recording.command({ "phone" }, names).fresh == false)
 
+-- Course
+local course = recording.parse("[course]\nname = Architecture\nworkflow = code\nlesson = 01 Intro\nlesson = 02 Caching | talking-head\nlessons = ~/l.txt\nnotes = ~/notes\ndescription for = udemy\n")
+check.that("should read the course", course.course.name == "Architecture" and #course.course.lessons == 2 and course.course.lessonsFile == "~/l.txt" and course.course.descriptionFor == "udemy")
+check.that("should read a lesson's own workflow", course.course.lessons[2].workflow == "talking-head" and course.course.lessons[2].name == "02 Caching")
+check.that("should refuse a description it can't write", recording.parse("[course]\ndescription for = vimeo\n").problems[1] ~= nil)
+local lessons = recording.parseLessons("# Week 1\n- 01 Intro\n\n02 Caching | code\n* 03 Queues\n")
+check.that("should read a lessons file in order", #lessons == 3 and lessons[1].name == "01 Intro" and lessons[3].name == "03 Queues" and lessons[2].workflow == "code")
+local nextOne, at = recording.nextLesson(lessons, function(lesson) return lesson.name == "01 Intro" end)
+check.that("should find the first lesson not recorded", nextOne.name == "02 Caching" and at == 2)
+check.that("should find none when all are recorded", recording.nextLesson(lessons, function() return true end) == nil)
+local notes = { "01-intro.md", "3 queues.md", "caching deep dive.md", "02 Caching.md", "notes.txt" }
+check.that("should find a lesson's own notes", recording.findNotes(notes, "02 Caching") == "02 Caching.md")
+check.that("should find notes by the lesson's number", recording.findNotes(notes, "03 Queues and streams") == "3 queues.md")
+check.that("should find notes by the title", recording.findNotes({ "caching deep dive.md" }, "07 Caching") == "caching deep dive.md")
+check.that("should find no notes for another lesson", recording.findNotes(notes, "09 Sharding") == nil)
+check.that("should read omv record continue, course and review", recording.command({ "continue" }, names).action == "continue"
+  and recording.command({ "review" }, names).action == "review" and recording.command({ "course" }, names).action == "course")
+
+-- Checks while recording
+local limits = recording.resolve(recording.parse(""), "code")
+check.that("should check by default", limits.checks == true and limits.lowDisk == 5 and limits.silentAfter == 10 and limits.review == true)
+local warned = recording.healthWarnings({ freeBytes = 2e9, silentSeconds = 12, skipped = 30, total = 900, micMuted = true, micWas = "MacBook Pro Microphone", micName = "AirPods" }, limits)
+local ids = {}
+for _, warning in ipairs(warned) do ids[#ids + 1] = warning.id end
+check.that("should warn of a full disk, a muted or changed mic, silence and dropped frames", table.concat(ids, ",") == "disk,muted,mic,silent,frames")
+check.that("should say how much disk is left", warned[1].text:find("2.0 GB", 1, true) ~= nil)
+check.that("should not warn when all is well", #recording.healthWarnings({ freeBytes = 50e9, silentSeconds = 3, skipped = 1, total = 900, micName = "A", micWas = "A" }, limits) == 0)
+check.that("should not count a few dropped frames at the start", #recording.healthWarnings({ skipped = 10, total = 100 }, limits) == 0)
+check.that("should not warn with the checks at 0", #recording.healthWarnings({ freeBytes = 1, silentSeconds = 99 }, { lowDisk = 0, silentAfter = 0 }) == 0)
+local shownAt = {}
+check.that("should show a new warning at once", #recording.warningsDue({ { id = "disk" } }, shownAt, 100, 60) == 1)
+check.that("should not repeat a warning soon", #recording.warningsDue({ { id = "disk" } }, shownAt, 130, 60) == 0)
+check.that("should repeat a warning still true later", #recording.warningsDue({ { id = "disk" } }, shownAt, 161, 60) == 1)
+check.that("should read checks off and limits", recording.resolve(recording.parse("checks = off\nlow disk = 20\nsilent after = 0\n"), "code").lowDisk == 20)
+
+-- Take review
+local review = recording.reviewRows({ "take-01.mov", "take-02.mov" }, { ["take-01.mov"] = 134 }, { ["take-01.mov"] = "So what is a cache, and why would you want one at all?" })
+check.that("should show a take's length and first words", review[1].label == "take-01" and review[1].hint:find("02:14", 1, true) ~= nil and review[1].hint:find("…", 1, true) ~= nil)
+check.that("should show a take not yet heard as waiting", review[2].hint == "…")
+check.that("should say when nothing was heard", recording.reviewRows({ "a.mov" }, { ["a.mov"] = 5 }, { ["a.mov"] = "" })[1].hint:find("nothing heard", 1, true) ~= nil)
+
+-- Thumbnail and description
+check.that("should read times", recording.seconds("1:30") == 90 and recording.seconds("01:02:03") == 3723 and recording.seconds("45") == 45 and recording.seconds("1:x") == nil)
+check.that("should read thumbnail at", recording.resolve(recording.parse("thumbnail at = 2:05\n"), "code").thumbnailAt == 125)
+check.that("should know the new after steps", #recording.parse("after = join, thumbnail, description\n").problems == 0)
+local srtText = "1\n00:00:00,000 --> 00:00:02,000\nCaches keep answers close.\n\n2\n00:00:02,000 --> 00:00:05,000\nThey save a trip.\nEvery time.\n\n3\n00:00:05,000 --> 00:00:07,000\nBut not always!\n"
+check.that("should read an SRT as plain text", recording.srtPlain(srtText) == "Caches keep answers close. They save a trip. Every time. But not always!")
+local chaptersText = "00:00 Intro\n01:10 Hits\n03:00 Misses\n"
+local youtube = recording.description("youtube", { lesson = "03 Caching", course = "Architecture", chapters = chaptersText, transcript = recording.srtPlain(srtText) })
+check.that("should title a YouTube description without the number", youtube:match("^[^\n]+") == "Caching | Architecture")
+check.that("should start with the first two sentences", youtube:find("Caches keep answers close. They save a trip.\n", 1, true) ~= nil)
+check.that("should list YouTube chapters from 00:00", youtube:find("Chapters\n00:00 Intro\n01:10 Hits\n03:00 Misses\n", 1, true) ~= nil)
+check.that("should leave out fewer than three chapters", not recording.description("youtube", { lesson = "x", chapters = "00:00 A\n00:30 B\n" }):find("Chapters", 1, true))
+local udemy = recording.description("udemy", { lesson = "03 Caching", chapters = chaptersText, summary = "How caches work.\n" })
+check.that("should write a Udemy description without times", udemy == "How caches work.\n\nIn this lecture:\n- Intro\n- Hits\n- Misses\n")
+check.that("should ask for a description in the transcript's language", recording.describePrompt("udemy", { lesson = "03", transcript = "Merhaba." }):find("Udemy lecture", 1, true) ~= nil)
+
 check.finish()
