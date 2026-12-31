@@ -50,4 +50,10 @@ check.that("should not ask for sound matches unless asked to", card.html({ promp
 check.that("should ask for sound matches only from 3 letters", card.html({ prompt = "x", rows = {}, sounds = true }):find("SOUNDS_MIN_LENGTH = 3", 1, true) ~= nil)
 check.that("should hand the page the ids found by sound", card.soundsCall("said", { "app:/A.app", "window:7" }) == 'omvSounds("said",["app:/A.app","window:7"]);')
 
+local bigPage = card.big({ rows = {} })
+for _, color in ipairs({ "--text: #ffffff", "--secondary: #d4d4d4", "--muted: #7a7a7a", "--border: #8d8d8d", "--fill: #2a2a2a", "--selected: #3a3a3a" }) do
+  check.that("should define " .. color .. " when a card is drawn", check.contains(html, color .. ";"))
+  check.that("should define " .. color .. " when a big card is drawn", check.contains(bigPage, color .. ";"))
+end
+
 check.finish()

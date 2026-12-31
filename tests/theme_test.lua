@@ -48,6 +48,11 @@ check.that("should mix a gray between the theme's background and foreground", th
 check.that("should leave a colour that isn't gray alone", recolored:find("#d97757", 1, true) ~= nil)
 check.that("should recolor only inside style blocks", theme.recolor("<div>PR #111</div>", tokyo) == "<div>PR #111</div>")
 
+local palette = theme.recolor("<style>" .. require("card").PALETTE .. "</style>", tokyo)
+check.that("should recolor the palette when a theme is applied", check.contains(palette, "--text: " .. tokyo.fg))
+check.that("should map --muted to the theme's muted colour when a theme is applied", check.contains(palette, "--muted: " .. tokyo.muted))
+check.that("should map --border to the theme's accent when a theme is applied", check.contains(palette, "--border: " .. tokyo.accent))
+
 local bar = theme.sketchybarColors(tokyo)
 check.that("should write SketchyBar's white as the theme's foreground", bar:find("WHITE=0xffc0caf5", 1, true) ~= nil)
 check.that("should write SketchyBar's black as the theme's background", bar:find("BLACK=0xff1a1b26", 1, true) ~= nil)

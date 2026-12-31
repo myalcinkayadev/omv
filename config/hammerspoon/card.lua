@@ -23,49 +23,54 @@ local CALC = card.readBeside("calc.js")
 -- The palette's clipboard actions, read the same way; empty leaves them out.
 local TRANSFORM = card.readBeside("transform.js")
 
-card.STYLE = [[
+-- The cards' grays by what they're for. Every page starts with these and draws with the names,
+-- so theme.recolor changes them all here: --muted becomes the theme's muted color and
+-- --border its accent.
+card.PALETTE = [[
+  :root { --text: #ffffff; --secondary: #d4d4d4; --muted: #7a7a7a; --border: #8d8d8d; --fill: #2a2a2a; --selected: #3a3a3a; }
+]]
+
+card.STYLE = card.PALETTE .. [[
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: hidden;
+  html, body { margin: 0; height: 100%; background: #000; color: var(--text); overflow: hidden;
     font: 15px "JetBrainsMono Nerd Font Propo", "JetBrainsMono Nerd Font Mono", monospace; }
-  body { border: 2px solid #8d8d8d; padding: 14px; display: flex; flex-direction: column; }
+  body { border: 2px solid var(--border); padding: 14px; display: flex; flex-direction: column; }
   .prompt { font-size: 17px; padding: 6px 10px 12px; white-space: pre; }
   .prompt.empty::before { content: attr(data-prompt); }
   /* File search's sign, at the prompt's right while Spotlight is asked. */
-  .busy { float: right; font-size: 13px; color: #7a7a7a; margin-top: 3px; visibility: hidden; }
+  .busy { float: right; font-size: 13px; color: var(--muted); margin-top: 3px; visibility: hidden; }
   .busy.on { visibility: visible; }
-  .caret { display: inline-block; width: 8px; height: 18px; background: #fff; vertical-align: -3px; margin-left: 1px; }
+  .caret { display: inline-block; width: 8px; height: 18px; background: var(--text); vertical-align: -3px; margin-left: 1px; }
   .rows { overflow-y: auto; flex: 1; scrollbar-width: none; }
   .rows::-webkit-scrollbar { display: none; }
-  .row { display: flex; align-items: center; height: 44px; padding: 0 12px; border-radius: 4px; color: #d0d0d0; cursor: default; }
+  .row { display: flex; align-items: center; height: 44px; padding: 0 12px; border-radius: 4px; color: var(--text); cursor: default; }
   .row .icon { width: 28px; font-size: 18px; }
-  .thumb { width: 20px; height: 20px; object-fit: cover; vertical-align: middle; border: 1px solid #2a2a2a; }
+  .thumb { width: 20px; height: 20px; object-fit: cover; vertical-align: middle; border: 1px solid var(--fill); }
   .row .label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .row .hint { color: #9a9a9a; padding-left: 16px; white-space: nowrap; }
-  .row.sounds .label::after { content: "  sounds like"; color: #8d8d8d; font-size: 11px; }
-  .row.selected { background: #fff; color: #000; }
-  .row.selected .hint { color: #3a3a3a; }
+  .row .hint { color: var(--secondary); padding-left: 16px; white-space: nowrap; }
+  .row.sounds .label::after { content: "  sounds like"; color: var(--border); font-size: 11px; }
+  .row.selected { background: var(--text); color: #000; }
+  .row.selected .hint { color: var(--selected); }
   .row.hidden { display: none; }
-  .note { display: flex; align-items: center; height: 44px; padding: 0 12px; color: #7a7a7a; }
+  .note { display: flex; align-items: center; height: 44px; padding: 0 12px; color: var(--muted); }
   .note .icon { width: 28px; font-size: 18px; }
   .note .label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .quote { padding: 0 12px 4px; font-size: 13px; line-height: 20px; color: #a6a6a6; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60px; overflow: hidden; }
+  .quote { padding: 0 12px 4px; font-size: 13px; line-height: 20px; color: var(--secondary); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60px; overflow: hidden; }
   .passage { padding: 2px 12px 10px; font-size: 15px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto; -webkit-user-select: text; }
   body.compact .note { height: 30px; }
   body.compact .row { height: 30px; }
-  body.compact .row .label { color: #fff; }
-  body.compact .row.selected .label { color: #000; }
-  .none { color: #7a7a7a; padding: 8px 12px; display: none; }
+  .none { color: var(--muted); padding: 8px 12px; display: none; }
   .rows.columns { overflow: hidden; column-gap: 28px; column-fill: auto; }
   .rows.columns .row { break-inside: avoid; }
-  .group { height: 30px; line-height: 30px; padding: 0 12px; color: #8d8d8d; font-size: 12px;
+  .group { height: 30px; line-height: 30px; padding: 0 12px; color: var(--border); font-size: 12px;
     text-transform: uppercase; letter-spacing: 1px; }
   .lead { break-inside: avoid; }
   .group.hidden { display: none; }
   /* The palette's clipboard rows: a short tag naming the kind, in the icon's place. Green and
      red aren't grays, so a theme leaves them as they are. */
   .row .icon.tag { flex: none; width: 40px; margin-right: 10px; font-size: 10px; letter-spacing: 0.5px; line-height: 16px;
-    text-align: center; border: 1px solid #2a2a2a; border-radius: 4px; color: #8d8d8d; }
-  .row.selected .icon.tag { border-color: #bbbbbb; color: #333333; }
+    text-align: center; border: 1px solid var(--fill); border-radius: 4px; color: var(--border); }
+  .row.selected .icon.tag { border-color: var(--secondary); color: var(--selected); }
   .row .icon.tag.bad { color: #e88b7f; border-color: #e88b7f; }
   .row .hint.tone-ok { color: #7fd1ae; }
   .row .hint.tone-bad { color: #e88b7f; }
@@ -79,18 +84,18 @@ card.STYLE = [[
   .status { float: right; font-size: 13px; margin-top: 3px; }
   .status.ask { color: #f2c94c; }
   .status.ok { color: #7fd1ae; }
-  .sub { padding: 0 10px 8px; margin-top: -6px; color: #7a7a7a; font-size: 13px; }
+  .sub { padding: 0 10px 8px; margin-top: -6px; color: var(--muted); font-size: 13px; }
   .row.tone-ask .icon { color: #f2c94c; }
   .row.selected.tone-ask .icon { color: #9a6a00; }
   .row.tone-ok .icon { color: #7fd1ae; }
-  .row.tone-muted .icon { color: #7a7a7a; }
-  body.compact .row.tone-muted .label, .row.tone-muted .label { color: #7a7a7a; }
+  .row.tone-muted .icon { color: var(--muted); }
+  body.compact .row.tone-muted .label, .row.tone-muted .label { color: var(--muted); }
   body.compact .row.selected.tone-muted .label { color: #000; }
   /* A card with a footer ends with it, so the body's bottom padding goes. */
   body.footed { padding-bottom: 0; }
-  .foot { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; border-top: 1px solid #2a2a2a;
-    margin: 8px -14px 0; padding: 10px 24px 12px; color: #7a7a7a; font-size: 12px; }
-  .foot kbd { font: inherit; color: #fff; border: 1px solid #2a2a2a; border-radius: 4px; padding: 0 6px; margin-right: 6px; }
+  .foot { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; border-top: 1px solid var(--fill);
+    margin: 8px -14px 0; padding: 10px 24px 12px; color: var(--muted); font-size: 12px; }
+  .foot kbd { font: inherit; color: var(--text); border: 1px solid var(--fill); border-radius: 4px; padding: 0 6px; margin-right: 6px; }
 ]]
 
 local SCRIPT = [[
@@ -542,28 +547,28 @@ end
 -- The large card for Pomodoro breaks: the whole screen dims, and a wider card sits in
 -- the middle with a headline, or a countdown the page ticks itself. Up and Down move,
 -- Enter picks, and a row's letter key picks it at once. Escape is left to init.lua, which decides what it means on each card.
-local BIG_STYLE = [[
+local BIG_STYLE = card.PALETTE .. [[
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; color: #fff; overflow: hidden;
+  html, body { margin: 0; height: 100%; color: var(--text); overflow: hidden;
     font: 16px "JetBrainsMono Nerd Font Propo", "JetBrainsMono Nerd Font Mono", monospace; }
   body.big { background: rgba(0, 0, 0, 0.72); display: flex; align-items: center; justify-content: center; }
-  .card { width: 560px; background: #000; border: 2px solid #8d8d8d; padding: 30px 30px 22px; }
-  .kicker { color: #7a7a7a; font-size: 14px; letter-spacing: 0.5px; margin-bottom: 10px; }
+  .card { width: 560px; background: #000; border: 2px solid var(--border); padding: 30px 30px 22px; }
+  .kicker { color: var(--muted); font-size: 14px; letter-spacing: 0.5px; margin-bottom: 10px; }
   .dots { display: flex; flex-wrap: wrap; gap: 8px; width: 72px; margin-bottom: 22px; }
-  .dots b { width: 10px; height: 10px; border-radius: 50%; background: #3a3a3a; }
-  .dots b.on { background: #fff; }
+  .dots b { width: 10px; height: 10px; border-radius: 50%; background: var(--selected); }
+  .dots b.on { background: var(--text); }
   .title { font-size: 30px; margin: 0 0 8px; }
-  .sub { color: #bdbdbd; margin-bottom: 26px; }
+  .sub { color: var(--secondary); margin-bottom: 26px; }
   .clock { font: 104px/1 "JetBrainsMono Nerd Font Mono", monospace; letter-spacing: 2px; margin: 6px 0 14px; }
-  .track { height: 4px; background: #2a2a2a; margin-bottom: 26px; }
-  .track i { display: block; height: 4px; width: 0; background: #fff; }
-  .tip { color: #d0d0d0; font-size: 17px; margin-bottom: 26px; }
-  .row { display: flex; align-items: center; height: 50px; padding: 0 14px; border-radius: 4px; color: #d0d0d0; font-size: 17px; cursor: default; }
+  .track { height: 4px; background: var(--fill); margin-bottom: 26px; }
+  .track i { display: block; height: 4px; width: 0; background: var(--text); }
+  .tip { color: var(--secondary); font-size: 17px; margin-bottom: 26px; }
+  .row { display: flex; align-items: center; height: 50px; padding: 0 14px; border-radius: 4px; color: var(--secondary); font-size: 17px; cursor: default; }
   .row .icon { width: 34px; font-size: 20px; }
   .row .label { flex: 1; }
-  .row .hint { color: #7a7a7a; font-size: 14px; }
-  .row.selected { background: #fff; color: #000; }
-  .row.selected .hint { color: #3a3a3a; }
+  .row .hint { color: var(--muted); font-size: 14px; }
+  .row.selected { background: var(--text); color: #000; }
+  .row.selected .hint { color: var(--selected); }
 ]]
 
 local BIG_SCRIPT = [[
