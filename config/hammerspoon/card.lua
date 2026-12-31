@@ -89,8 +89,8 @@ card.STYLE = card.PALETTE .. [[
   .row.selected.tone-ask .icon { color: #9a6a00; }
   .row.tone-ok .icon { color: #7fd1ae; }
   .row.tone-muted .icon { color: var(--muted); }
-  body.compact .row.tone-muted .label, .row.tone-muted .label { color: var(--muted); }
-  body.compact .row.selected.tone-muted .label { color: #000; }
+  .row.tone-muted .label { color: var(--secondary); }
+  .row.selected.tone-muted .label { color: #000; }
   /* A card with a footer ends with it, so the body's bottom padding goes. */
   body.footed { padding-bottom: 0; }
   .foot { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; border-top: 1px solid var(--fill);

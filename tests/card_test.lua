@@ -20,6 +20,10 @@ check.that("should drop the body's bottom padding on a card with a footer", chec
 check.that("should let Hammerspoon read the height the page needs", check.contains(html, "window.omvContentHeight"))
 check.that("should draw every footer key", check.contains(html, "<kbd>⌫</kbd>clear row"))
 check.that("should give a row its tone", check.contains(html, 'class="row tone-ask"'))
+check.that("should draw a muted row's label in the secondary gray when it isn't selected",
+  check.contains(html, "\n  .row.tone-muted .label { color: var(--secondary); }"))
+check.that("should draw a muted row's label in black when it is selected",
+  check.contains(html, "\n  .row.selected.tone-muted .label { color: #000; }"))
 check.that("should ask for Backspace to clear on a card that clears", check.contains(html, " data-clear"))
 check.that("should send clear with the selected row on Backspace", check.contains(html, 'send("clear", shown[selected]'))
 
