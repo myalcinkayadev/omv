@@ -175,6 +175,32 @@ def tasks_held_by_callback(source: str) -> list[str]:
     return held
 
 
+PALETTE = re.compile(r"card\.PALETTE = \[\[(.*?)\]\]", re.S)
+# A gray by value. A Lua fallback such as `or "#ffffff"` is arithmetic, not a page's color.
+GRAY = re.compile(r'(?<! or ")#(?:([0-9a-fA-F])\1\1|([0-9a-fA-F]{2})\2\2)(?![0-9a-zA-Z_])')
+
+
+def card_sources() -> dict[str, str]:
+    """Every Hammerspoon file that can draw a card, without the palette. theme.lua maps colors by value."""
+    folder = HAMMERSPOON.parent
+    files = [path for path in sorted(folder.rglob("*")) if path.suffix in (".lua", ".js") and path.name != "theme.lua"]
+    return {str(path.relative_to(folder)): PALETTE.sub("", path.read_text(encoding="utf-8")) for path in files}
+
+
+def palette_names() -> set[str]:
+    card = (HAMMERSPOON.parent / "card.lua").read_text(encoding="utf-8")
+    return set(re.findall(r"(--[\w-]+):", PALETTE.search(card).group(1)))
+
+
+def gray_literals(source: str) -> list[str]:
+    """Black is allowed: it is the background."""
+    return [match.group(0) for match in GRAY.finditer(source) if match.group(0).strip("#0")]
+
+
+def own_names(source: str) -> set[str]:
+    return set(re.findall(r'(--[\w-]+)(?::|", )', source))
+
+
 class ConfigContract(unittest.TestCase):
     def test_should_limit_the_bar_query_when_a_card_opens_under_the_bar(self) -> None:
         shell = (REPO / "config/hammerspoon/shell.lua").read_text(encoding="utf-8")
@@ -578,6 +604,26 @@ class ConfigContract(unittest.TestCase):
     def test_should_redraw_battery_on_hammerspoons_battery_event(self) -> None:
         source = (REPO / "config/sketchybar/.config/sketchybar/sketchybarrc").read_text(encoding="utf-8")
         self.assertIn("omv_battery_change", re.search(r"--subscribe battery ([^\n]*)", source).group(1).split())
+
+
+    def test_should_find_a_gray_when_a_card_writes_one_by_value(self) -> None:
+        self.assertEqual(gray_literals('.a { color: #777; } <path fill="#fff"/> #000 #d97757'), ["#777", "#fff"])
+
+    def test_should_use_the_palette_when_a_card_draws_a_gray(self) -> None:
+        grays = {name: gray_literals(source) for name, source in card_sources().items()}
+        self.assertEqual({name: found for name, found in grays.items() if found}, {}, "use a name from card.PALETTE")
+
+    def test_should_define_every_name_when_a_card_uses_one(self) -> None:
+        for name, source in card_sources().items():
+            with self.subTest(name):
+                used = set(re.findall(r"var\((--[\w-]+)", source))
+                self.assertEqual(used - palette_names() - own_names(source), set())
+
+    def test_should_keep_palette_names_free_when_a_card_sets_its_own(self) -> None:
+        for name, source in card_sources().items():
+            with self.subTest(name):
+                self.assertEqual(own_names(source) & palette_names(), set())
+
 
 class PersonalSettings(unittest.TestCase):
     def test_should_load_the_users_ghostty_file_last_when_ghostty_reads_its_config(self) -> None:

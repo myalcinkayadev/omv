@@ -15,37 +15,37 @@ panel.STYLE = [[
   .head { display: flex; align-items: flex-start; gap: 16px; }
   .head .icon { font-size: 26px; width: 28px; text-align: center; padding-top: 2px; }
   .head .title { font-size: 18px; }
-  .head .sub { color: #7a7a7a; letter-spacing: 2px; font-size: 13px; margin-top: 4px;
+  .head .sub { color: var(--muted); letter-spacing: 2px; font-size: 13px; margin-top: 4px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
   .head .big { margin-left: auto; font-size: 38px; line-height: 1; white-space: nowrap; }
-  .head .big small { font-size: 16px; color: #7a7a7a; }
-  .track { height: 10px; background: #2a2a2a; border-radius: 5px; margin: 22px 0 18px; }
-  .track i { display: block; height: 10px; border-radius: 5px; background: #fff; }
+  .head .big small { font-size: 16px; color: var(--muted); }
+  .track { height: 10px; background: var(--fill); border-radius: 5px; margin: 22px 0 18px; }
+  .track i { display: block; height: 10px; border-radius: 5px; background: var(--text); }
   .grid { display: grid; grid-template-columns: auto 1fr auto auto; column-gap: 14px; row-gap: 10px;
-    color: #7a7a7a; font-size: 14px; white-space: nowrap; }
-  .grid b { color: #fff; font-weight: normal; text-align: right; white-space: nowrap; }
+    color: var(--muted); font-size: 14px; white-space: nowrap; }
+  .grid b { color: var(--text); font-weight: normal; text-align: right; white-space: nowrap; }
   /* A bar of several shares, such as used and purgeable space, each in its own shade. */
   .track.stack { display: flex; overflow: hidden; }
   .track.stack i { border-radius: 0; flex: none; }
-  .track.stack .purgeable, .swatch.purgeable::after { background: #7a7a7a; }
+  .track.stack .purgeable, .swatch.purgeable::after { background: var(--muted); }
   .swatch::after { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px;
     margin-left: 8px; vertical-align: 1px; }
-  .sec { border-top: 1px solid #2a2a2a; margin-top: 18px; padding-top: 16px; color: #7a7a7a;
+  .sec { border-top: 1px solid var(--fill); margin-top: 18px; padding-top: 16px; color: var(--muted);
     letter-spacing: 1px; font-size: 13px; }
   .btns { display: flex; gap: 12px; margin-top: 12px; }
   /* Buttons share the row equally and keep to one line, so a row of three stays even. */
-  .btn { flex: 1 1 0; min-width: 0; border: 1px solid #8d8d8d; padding: 10px 4px; text-align: center; font-size: 14px;
+  .btn { flex: 1 1 0; min-width: 0; border: 1px solid var(--border); padding: 10px 4px; text-align: center; font-size: 14px;
     cursor: default; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .btn.selected { background: #333; }
+  .btn.selected { background: var(--selected); }
   /* The list: one choice a line, its size and age in columns on the right. */
   .btns.list { display: block; margin-top: 10px; }
   .btns.list .item { display: flex; align-items: center; height: 40px; padding: 0 12px; border: 0;
     border-radius: 4px; text-align: left; font-size: 15px; }
   .item .icon { width: 28px; font-size: 17px; }
   .item .label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-  .item .age { width: 64px; text-align: right; color: #7a7a7a; font-size: 13px; }
-  .btns.list .item.selected { background: #fff; color: #000; }
-  .item.selected .age { color: #3a3a3a; }
+  .item .age { width: 64px; text-align: right; color: var(--muted); font-size: 13px; }
+  .btns.list .item.selected { background: var(--text); color: #000; }
+  .item.selected .age { color: var(--selected); }
 ]]
 
 panel.SCRIPT = [[

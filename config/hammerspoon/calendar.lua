@@ -59,31 +59,31 @@ local STYLE = [[
   body { padding: 16px 18px; }
   .head { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 4px 14px; }
   .title { font-size: 17px; }
-  .nav span { color: #7a7a7a; padding: 0 6px; cursor: default; }
-  .nav span:hover { color: #fff; }
+  .nav span { color: var(--muted); padding: 0 6px; cursor: default; }
+  .nav span:hover { color: var(--text); }
   table { border-collapse: separate; border-spacing: 4px; width: 100%; font-family: "JetBrainsMono Nerd Font Mono", monospace; }
-  th { color: #7a7a7a; font-weight: normal; font-size: 13px; height: 24px; text-align: center; }
-  th.week, td.week { color: #4a4a4a; font-size: 12px; width: 26px; }
-  td { text-align: center; height: 34px; border-radius: 4px; color: #e6e6e6; }
-  td.out { color: #3a3a3a; }
-  td.weekend { color: #9a9a9a; }
-  td.today { background: #fff; color: #000; }
-  .foot { border-top: 1px solid #2a2a2a; margin-top: 10px; padding: 10px 4px 0; color: #7a7a7a;
+  th { color: var(--muted); font-weight: normal; font-size: 13px; height: 24px; text-align: center; }
+  th.week, td.week { color: var(--muted); font-size: 12px; width: 26px; }
+  td { text-align: center; height: 34px; border-radius: 4px; color: var(--text); }
+  td.out { color: var(--selected); }
+  td.weekend { color: var(--secondary); }
+  td.today { background: var(--text); color: #000; }
+  .foot { border-top: 1px solid var(--fill); margin-top: 10px; padding: 10px 4px 0; color: var(--muted);
     display: flex; justify-content: space-between; font-size: 13px; }
-  .foot b { color: #fff; font-weight: normal; }
+  .foot b { color: var(--text); font-weight: normal; }
   .agenda { padding: 10px 4px 0; font-size: 13px; }
-  .event { display: flex; height: 22px; align-items: center; color: #d0d0d0; }
-  .event .time { width: 68px; color: #7a7a7a; flex: none; }
+  .event { display: flex; height: 22px; align-items: center; color: var(--secondary); }
+  .event .time { width: 68px; color: var(--muted); flex: none; }
   .event .what { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .event.past, .event.past .time { color: #4a4a4a; }
-  .event.current .what, .event.current .time { color: #fff; }
-  .agenda .note { color: #7a7a7a; height: 22px; line-height: 22px; }
+  .event.past, .event.past .time { color: var(--muted); }
+  .event.current .what, .event.current .time { color: var(--text); }
+  .agenda .note { color: var(--muted); height: 22px; line-height: 22px; }
   .clocks { padding: 10px 4px 0; font-size: 13px; }
-  .clocks .label { color: #7a7a7a; height: 22px; line-height: 22px; }
-  .clock { display: flex; height: 22px; align-items: center; color: #d0d0d0; }
+  .clocks .label { color: var(--muted); height: 22px; line-height: 22px; }
+  .clock { display: flex; height: 22px; align-items: center; color: var(--secondary); }
   .clock .name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .clock .time { flex: none; color: #fff; padding-left: 8px; }
-  .clock .diff { flex: none; width: 64px; text-align: right; color: #7a7a7a; }
+  .clock .time { flex: none; color: var(--text); padding-left: 8px; }
+  .clock .diff { flex: none; width: 64px; text-align: right; color: var(--muted); }
 ]]
 
 local SCRIPT = [[

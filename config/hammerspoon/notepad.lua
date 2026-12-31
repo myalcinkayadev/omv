@@ -19,18 +19,18 @@ local STYLE = [[
     white-space: pre-wrap; overflow-wrap: break-word; width: 100%; }
   .editor pre { position: absolute; top: 6px; left: 10px; right: 10px; width: auto; pointer-events: none; overflow: hidden; }
   .editor textarea { position: relative; display: block; background: transparent; color: transparent;
-    caret-color: #fff; caret-shape: block; resize: none; outline: none; overflow-y: auto; scrollbar-width: none; }
+    caret-color: var(--text); caret-shape: block; resize: none; outline: none; overflow-y: auto; scrollbar-width: none; }
   .editor textarea::-webkit-scrollbar { display: none; }
-  .editor textarea::placeholder { color: #fff; opacity: 1; }
-  .mk { color: #5a5a5a; }
+  .editor textarea::placeholder { color: var(--text); opacity: 1; }
+  .mk { color: var(--muted); }
   .hd, .b { font-weight: 700; }
-  .done { color: #7a7a7a; text-decoration: line-through; }
-  .q { color: #bdbdbd; }
-  .code { color: #d0d0d0; background: #1a1a1a; }
-  .foot { color: #7a7a7a; padding: 22px 10px 8px; display: flex; gap: 22px; white-space: nowrap; }
-  .foot.armed { color: #fff; }
-  kbd { font: inherit; border: 1px solid #3a3a3a; padding: 0 5px; }
-  .foot.armed kbd { background: #fff; color: #000; border-color: #fff; }
+  .done { color: var(--muted); text-decoration: line-through; }
+  .q { color: var(--secondary); }
+  .code { color: var(--secondary); background: var(--fill); }
+  .foot { color: var(--muted); padding: 22px 10px 8px; display: flex; gap: 22px; white-space: nowrap; }
+  .foot.armed { color: var(--text); }
+  kbd { font: inherit; border: 1px solid var(--selected); padding: 0 5px; }
+  .foot.armed kbd { background: var(--text); color: #000; border-color: var(--text); }
 ]]
 
 local SCRIPT = [[

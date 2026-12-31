@@ -260,38 +260,38 @@ end
 
 local STYLE = [[
   body { padding: 22px 24px; display: block; }
-  .head { display: flex; align-items: center; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid #2a2a2a; }
+  .head { display: flex; align-items: center; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--fill); }
   .head .icon { font-size: 28px; width: 30px; text-align: center; }
   .head .title { font-size: 18px; }
-  .head .sub { color: #7a7a7a; letter-spacing: 2px; font-size: 13px; margin-top: 4px; }
+  .head .sub { color: var(--muted); letter-spacing: 2px; font-size: 13px; margin-top: 4px; }
   .actions { margin-left: auto; display: flex; gap: 8px; }
   .btn { width: 40px; height: 36px; display: flex; align-items: center; justify-content: center;
-    background: #1a1a1a; color: #bdbdbd; font-size: 16px; cursor: default; }
-  .btn.selected { background: #333; color: #fff; }
+    background: var(--fill); color: var(--secondary); font-size: 16px; cursor: default; }
+  .btn.selected { background: var(--selected); color: var(--text); }
   .agent { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px; }
   .agent .logo { height: 20px; width: auto; }
   .agent .logo.glyph { color: #d97757; font-size: 20px; line-height: 20px; text-align: center; }
   .agent .name { font-size: 16px; flex: 1; }
-  .agent .plan { color: #7a7a7a; font-size: 13px; }
+  .agent .plan { color: var(--muted); font-size: 13px; }
   .limit { display: grid; grid-template-columns: 90px 1fr 70px; align-items: center; gap: 14px; height: 30px; font-size: 14px; }
-  .limit .bar { height: 4px; background: #2a2a2a; border-radius: 2px; }
-  .limit .fill { display: block; height: 4px; background: #fff; border-radius: 2px; }
-  .limit .left { color: #7a7a7a; text-align: right; white-space: nowrap; }
-  .live { margin-top: 14px; border-top: 1px solid #2a2a2a; padding-top: 10px; max-height: 180px;
+  .limit .bar { height: 4px; background: var(--fill); border-radius: 2px; }
+  .limit .fill { display: block; height: 4px; background: var(--text); border-radius: 2px; }
+  .limit .left { color: var(--muted); text-align: right; white-space: nowrap; }
+  .live { margin-top: 14px; border-top: 1px solid var(--fill); padding-top: 10px; max-height: 180px;
     overflow-y: auto; scrollbar-width: none; }
   .live::-webkit-scrollbar { display: none; }
   .live.titled { max-height: 202px; }
-  .live .heading { height: 22px; line-height: 22px; padding: 0 10px; color: #7a7a7a; font-size: 12px; letter-spacing: 1px; }
+  .live .heading { height: 22px; line-height: 22px; padding: 0 10px; color: var(--muted); font-size: 12px; letter-spacing: 1px; }
   .session { display: flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 4px;
     font-size: 14px; cursor: default; }
   .session .name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .session .hint { color: #7a7a7a; padding-left: 12px; white-space: nowrap; }
-  .session.asks .hint { color: #fff; }
-  .session.selected { background: #fff; color: #000; }
-  .session.selected .hint { color: #3a3a3a; }
+  .session .hint { color: var(--muted); padding-left: 12px; white-space: nowrap; }
+  .session.asks .hint { color: var(--text); }
+  .session.selected { background: var(--text); color: #000; }
+  .session.selected .hint { color: var(--selected); }
   .session .remove { visibility: hidden; width: 22px; margin-left: 8px; text-align: center; border-radius: 3px; }
   .session:hover .remove, .session.selected .remove { visibility: visible; }
-  .session .remove:hover { background: #3a3a3a; color: #fff; }
+  .session .remove:hover { background: var(--selected); color: var(--text); }
 ]]
 
 local SCRIPT = [[

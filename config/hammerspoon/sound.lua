@@ -83,28 +83,28 @@ end
 
 local STYLE = [[
   body { padding: 22px 24px; display: block; }
-  .head { display: flex; align-items: center; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid #2a2a2a; }
+  .head { display: flex; align-items: center; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--fill); }
   .head .icon { font-size: 26px; width: 28px; text-align: center; }
   .head .title { font-size: 18px; }
-  .head .sub { color: #7a7a7a; letter-spacing: 2px; font-size: 13px; margin-top: 4px;
+  .head .sub { color: var(--muted); letter-spacing: 2px; font-size: 13px; margin-top: 4px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 250px; }
-  .switch { margin-left: auto; width: 46px; height: 26px; background: #2a2a2a; border-radius: 3px; position: relative; cursor: default; }
-  .switch i { position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; background: #7a7a7a; transition: left 0.1s; }
-  .switch.on i { left: 24px; background: #fff; }
-  .label { display: flex; justify-content: space-between; color: #7a7a7a; font-size: 13px; letter-spacing: 1px; margin: 16px 0 10px; }
-  .section + .section { border-top: 1px solid #2a2a2a; }
+  .switch { margin-left: auto; width: 46px; height: 26px; background: var(--fill); border-radius: 3px; position: relative; cursor: default; }
+  .switch i { position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; background: var(--muted); transition: left 0.1s; }
+  .switch.on i { left: 24px; background: var(--text); }
+  .label { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; letter-spacing: 1px; margin: 16px 0 10px; }
+  .section + .section { border-top: 1px solid var(--fill); }
   input[type=range] { -webkit-appearance: none; width: 100%; height: 4px; border-radius: 2px; margin: 4px 0 10px;
-    background: linear-gradient(to right, #fff var(--fill, 0%), #2a2a2a var(--fill, 0%)); }
-  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
-  input[type=range]:disabled::-webkit-slider-thumb { background: #4a4a4a; }
-  .meter { height: 6px; background: #2a2a2a; margin: 0 0 10px; }
-  .meter i { display: block; height: 6px; width: 0; background: #fff; transition: width 0.08s linear; }
-  .dev { display: flex; align-items: center; height: 40px; padding: 0 12px; color: #d0d0d0; cursor: default; }
+    background: linear-gradient(to right, var(--text) var(--level, 0%), var(--fill) var(--level, 0%)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--text); }
+  input[type=range]:disabled::-webkit-slider-thumb { background: var(--selected); }
+  .meter { height: 6px; background: var(--fill); margin: 0 0 10px; }
+  .meter i { display: block; height: 6px; width: 0; background: var(--text); transition: width 0.08s linear; }
+  .dev { display: flex; align-items: center; height: 40px; padding: 0 12px; color: var(--secondary); cursor: default; }
   .dev .icon { width: 28px; font-size: 16px; }
   .dev .name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dev.current { background: #2a2a2a; color: #fff; font-weight: bold; }
-  .dev.selected { outline: 1px solid #8d8d8d; }
-  .none { color: #7a7a7a; padding: 8px 12px; display: block; }
+  .dev.current { background: var(--fill); color: var(--text); font-weight: bold; }
+  .dev.selected { outline: 1px solid var(--border); }
+  .none { color: var(--muted); padding: 8px 12px; display: block; }
 ]]
 
 local SCRIPT = [==[
@@ -115,7 +115,7 @@ local SCRIPT = [==[
   const draw = () => rows.forEach((row, index) => row.classList.toggle("selected", index === selected));
   const showLevel = (slider, value) => {
     slider.closest(".section").querySelector(".pct").textContent = value + "%";
-    slider.style.setProperty("--fill", value + "%");
+    slider.style.setProperty("--level", value + "%");
   };
   const setOut = (value) => {
     if (out.disabled) return;
@@ -124,7 +124,7 @@ local SCRIPT = [==[
     send("volume", out.value);
   };
   [[out, "volume"], [input, "inputVolume"]].forEach(([slider, type]) => {
-    if (!slider.disabled) slider.style.setProperty("--fill", slider.value + "%");
+    if (!slider.disabled) slider.style.setProperty("--level", slider.value + "%");
     slider.addEventListener("input", () => showLevel(slider, slider.value));
     slider.addEventListener("change", () => send(type, slider.value));
   });
