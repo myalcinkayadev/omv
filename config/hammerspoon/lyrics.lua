@@ -2,6 +2,8 @@
 -- for a track's lyrics, caching what it answered, and the page that shows them.
 -- Has no Hammerspoon dependency, so the Lua tests can run it with luajit.
 
+local card = require("card")
+
 local lyrics = {}
 
 local NO_LYRICS = "No lyrics for this song"
@@ -295,13 +297,13 @@ end
 -- - Title and artist in omv's monospace; the cover framed like omv's cards.
 -- - A narrow tile puts a small cover above the words; a wide window puts it beside them.
 -- - In a break, accent dots count down to the next line. Everything stills while paused.
-local STYLE = [[
+local STYLE = card.PALETTE .. [[
   * { box-sizing: border-box; margin: 0; }
-  html, body { height: 100%; background: #000; color: #fff; overflow: hidden;
+  html, body { height: 100%; background: #000; color: var(--text); overflow: hidden;
     font-family: -apple-system, "SF Pro Display", system-ui, sans-serif;
     -webkit-user-select: none; cursor: default; }
   /* The theme's accent until a cover gives its own. */
-  body { position: relative; --accent: #8d8d8d; }
+  body { position: relative; --accent: var(--border); }
   .glow { position: absolute; inset: -25%; background: var(--art) center / cover;
     filter: blur(110px) saturate(1.3); opacity: 0.32; }
   .shade { position: absolute; inset: 0;
@@ -310,22 +312,22 @@ local STYLE = [[
 
   .stage { position: relative; height: 100%; display: flex; flex-direction: column; padding: 4vh 6vw 0; }
   .playing { display: flex; align-items: center; gap: 16px; flex-shrink: 0; padding-bottom: 2.5vh; }
-  .cover { width: min(14vh, 22vw); aspect-ratio: 1; object-fit: cover; border: 1px solid #8d8d8d; flex-shrink: 0; }
+  .cover { width: min(14vh, 22vw); aspect-ratio: 1; object-fit: cover; border: 1px solid var(--border); flex-shrink: 0; }
   .meta { flex: 1; min-width: 0;
     font-family: "JetBrainsMono Nerd Font Propo", "JetBrainsMono Nerd Font Mono", monospace; }
   .title, .artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     text-transform: uppercase; letter-spacing: 2px; }
   .title { font-size: max(15px, 2.6vh); font-weight: 700; }
   /* Labels a step below white, still readable from a distance in every theme. */
-  .artist { color: #d4d4d4; font-size: max(13px, 2.2vh); margin-top: 0.5vh; }
+  .artist { color: var(--secondary); font-size: max(13px, 2.2vh); margin-top: 0.5vh; }
   .pause { display: none; color: var(--accent); }
   body.paused .pause { display: inline; }
-  .track { height: max(4px, 0.6vh); background: #333; overflow: hidden; margin-top: 1.8vh; }
+  .track { height: max(4px, 0.6vh); background: var(--fill); overflow: hidden; margin-top: 1.8vh; }
   .track i { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); }
-  .times { display: flex; justify-content: space-between; color: #d4d4d4; font-size: max(13px, 2.2vh);
+  .times { display: flex; justify-content: space-between; color: var(--secondary); font-size: max(13px, 2.2vh);
     margin-top: 1vh; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
-  .times .at { color: #fff; font-weight: 700; }
-  .source { color: #d4d4d4; font-size: max(11px, 1.6vh); margin-top: 1vh; letter-spacing: 1px; }
+  .times .at { color: var(--text); font-weight: 700; }
+  .source { color: var(--secondary); font-size: max(11px, 1.6vh); margin-top: 1vh; letter-spacing: 1px; }
 
   .lines { flex: 1; min-height: 0; overflow: hidden; transition: opacity 0.4s; }
   /* Room above the first line and below the last, so either can sit where the eye rests. */
@@ -333,7 +335,7 @@ local STYLE = [[
   .synced::after { content: ""; display: block; height: 72%; }
   body.paused .lines { opacity: 0.45; }
   .line { font-weight: 800; line-height: 1.1; letter-spacing: -0.015em; text-wrap: balance;
-    font-size: min(9vw, 9.5vh); padding: 1.8vh 0; color: #fff; transform-origin: left center;
+    font-size: min(9vw, 9.5vh); padding: 1.8vh 0; color: var(--text); transform-origin: left center;
     opacity: 0; transform: scale(0.9);
     transition: opacity 0.4s, transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .line.now { opacity: 1; transform: none; }
@@ -341,17 +343,17 @@ local STYLE = [[
   .line.next { opacity: 0.62; transform: scale(0.92); }
   .line.past { opacity: 0.32; }
   .line.far { opacity: 0.14; }
-  .meter { height: max(6px, 0.9vh); margin-top: 1.6vh; width: min(100%, 8em); background: #333; overflow: hidden; }
+  .meter { height: max(6px, 0.9vh); margin-top: 1.6vh; width: min(100%, 8em); background: var(--fill); overflow: hidden; }
   .meter i { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); }
   .line.break { min-height: 1.1em; }
   .dots { display: none; gap: 0.3em; padding-top: 0.25em; }
   .line.break.now .dots { display: flex; }
-  .dots i { width: 0.28em; height: 0.28em; background: #333; transition: background 0.3s; }
+  .dots i { width: 0.28em; height: 0.28em; background: var(--fill); transition: background 0.3s; }
   .dots i.lit { background: var(--accent); }
   .plain { overflow-y: auto; scrollbar-width: none; padding-bottom: 4vh; }
   .plain::-webkit-scrollbar { display: none; }
   .plain .line { opacity: 1; transform: none; font-weight: 700; font-size: max(16px, 4vmin); }
-  .message { flex: 1; display: flex; align-items: center; color: #7a7a7a;
+  .message { flex: 1; display: flex; align-items: center; color: var(--muted);
     font-weight: 800; font-size: min(7vw, 7vh); }
 
   /* A wide window: the cover large on the left, the words on the right. */

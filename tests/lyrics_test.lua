@@ -144,14 +144,18 @@ check.that("should give no accent when there are no samples", lyrics.accent({}) 
 check.that("should give the page the accent color",
   check.contains(lyrics.html(track, { message = "Instrumental" }, false, nil, "#ff3b30"), "--accent: #ff3b30"))
 local covered = lyrics.html(track, { synced = true, lines = timed }, false, cover)
+local function escaped(text) return (text:gsub("%p", "%%%0")) end
+-- What a rule in the page's style sets, with the palette's names resolved.
+local function rule(html, selector, property)
+  local value = html:match(escaped(selector) .. " {[^}]*" .. escaped(property) .. ": ([^;}]+)")
+  local name = value and value:match("^var%((%-%-%a+)%)$")
+  return name and rule(html, ":root", name) or value
+end
 check.that("should use the theme's accent when the cover gives none",
-  check.contains(theme.recolor(covered, latte), "--accent: #1e66f5"))
+  rule(theme.recolor(covered, latte), "body", "--accent") == "#1e66f5")
+check.that("should define the palette when Lyrics is drawn", rule(covered, ":root", "--secondary") == "#d4d4d4")
 check.that("should draw no black on a light theme", not check.contains(theme.recolor(covered, latte), "#000"))
 check.that("should draw no black shadow on a light theme", not check.contains(theme.recolor(covered, latte), "rgba(0, 0, 0"))
--- What a rule in the page's style sets, as written.
-local function rule(html, selector, property)
-  return html:match(selector:gsub("%p", "%%%0") .. " {[^}]*" .. property .. ": ([^;}]+)")
-end
 local function blend(top, bottom, alpha)
   return theme.mix(bottom, top, alpha)
 end
