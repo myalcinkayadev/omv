@@ -18,9 +18,9 @@ Four parts, each its own branch and pull request, in this order. Each is useful 
 
 | Name | Color | For | Replaces |
 |---|---|---|---|
-| `--text` | `#ffffff` | main text, the selected row's fill | `#e6e6e6` |
-| `--secondary` | `#d0d0d0` | row text, key names | `#bbbbbb` `#bdbdbd` `#d4d4d4` `#a6a6a6` |
-| `--muted` | `#7a7a7a` | hints, past events | `#9a9a9a` `#5a5a5a`, `#4a4a4a` as text |
+| `--text` | `#ffffff` | main text, a row's label, the selected row's fill | `#e6e6e6` |
+| `--secondary` | `#d4d4d4` | row hints, key names, weekend days | `#d0d0d0` `#bbbbbb` `#bdbdbd` `#a6a6a6` `#9a9a9a` |
+| `--muted` | `#7a7a7a` | card footers, past events | `#5a5a5a`, `#4a4a4a` as text |
 | `--border` | `#8d8d8d` | card border, group names | |
 | `--fill` | `#2a2a2a` | dividers, meter tracks, buttons | `#1a1a1a`, `#333333` as a track |
 | `--selected` | `#3a3a3a` | selected button, text on a white row | `#333333`, `#4a4a4a` as a fill |
@@ -29,6 +29,11 @@ Four parts, each its own branch and pull request, in this order. Each is useful 
 color and the second into its accent. Themes keep working unchanged, since they recolor the
 hex values in `<style>` blocks, and the palette is one. Lyrics doesn't use the shared card
 style, so it includes the palette itself. Yellow, green and red stay as they are.
+
+`--secondary` is `#d4d4d4` because `#d0d0d0` misses 4.5:1 on Catppuccin Latte, by 0.001. Row
+hints use it, not `--muted`, because a theme's own muted color would leave them at 1.9:1 on
+Tokyo Night. Weather's charts use the names too: their colors are SVG attributes outside
+`<style>`, which themes skip.
 
 Past events and week numbers in the calendar become easier to read: their contrast on
 black goes from 2.4:1 to 4.9:1.
