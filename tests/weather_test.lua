@@ -207,4 +207,9 @@ check.that("should ask for UV now and each hour", check.contains(url, "uv_index,
 check.that("should ask for sunrise and sunset", check.contains(url, "sunrise,sunset"))
 check.that("should ask for four days", check.contains(url, "forecast_days=4"))
 
+local theme = require("theme")
+local latte = theme.tokens({ background = "#eff1f5", foreground = "#4c4f69", accent = "#1e66f5", muted = "#acb0be" })
+check.that("should leave no chart colour behind when a theme is applied",
+  not theme.recolor(weather.html(reading, "Ankara"), latte):find('="#%x'))
+
 check.finish()

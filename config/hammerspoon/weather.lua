@@ -311,11 +311,11 @@ local function nightHtml(reading, list, x, bottom)
       local a, b = starts and at(starts) or 0, ends and at(ends) or CHART.width
       if b > a then
         parts[#parts + 1] = '<rect class=night x="' .. px(a) .. '" y="0" width="' .. px(b - a) .. '" height="' .. bottom
-          .. '" fill="#fff" fill-opacity="0.045"/>'
+          .. '" fill="var(--text)" fill-opacity="0.045"/>'
       end
       if starts and starts >= first then
         parts[#parts + 1] = '<line class=sunset x1="' .. px(a) .. '" x2="' .. px(a) .. '" y1="0" y2="' .. bottom
-          .. '" stroke="#7a7a7a" stroke-dasharray="2 3"/>'
+          .. '" stroke="var(--muted)" stroke-dasharray="2 3"/>'
       end
     end
   end
@@ -340,13 +340,13 @@ local function chartHtml(reading)
   local svg, spans, line, shown, runs = {}, {}, {}, nil, {}
   for index, hour in ipairs(list) do
     local left, right = math.max(0, x(index) - step / 2), math.min(CHART.width, x(index) + step / 2)
-    svg[#svg + 1] = '<rect class=band x="' .. px(left) .. '" y="26" width="' .. px(right - left) .. '" height="5" fill="#fff" fill-opacity="'
+    svg[#svg + 1] = '<rect class=band x="' .. px(left) .. '" y="26" width="' .. px(right - left) .. '" height="5" fill="var(--text)" fill-opacity="'
       .. SHADES[hour.kind] .. '" style="--d:' .. (200 + index * 30) .. 'ms"/>'
     local kind = weather.strength(hour.rain)
     if kind then
       local tall = LEVEL[kind] * 70
       svg[#svg + 1] = '<rect class=wet x="' .. px(x(index) - step / 2 + 2) .. '" y="' .. px(base - tall) .. '" width="' .. px(step - 4)
-        .. '" height="' .. px(tall) .. '" fill="#bdbdbd" fill-opacity="' .. px(0.12 + LEVEL[kind] * 0.2) .. '" style="--d:'
+        .. '" height="' .. px(tall) .. '" fill="var(--secondary)" fill-opacity="' .. px(0.12 + LEVEL[kind] * 0.2) .. '" style="--d:'
         .. (500 + index * 40) .. 'ms"/>'
       local run = runs[#runs]
       if run and run.kind == kind and run.to == index - 1 then run.to = index else runs[#runs + 1] = { kind = kind, from = index, to = index } end
@@ -383,19 +383,19 @@ local function chartHtml(reading)
     .. '<svg viewBox="0 0 ' .. CHART.width .. " " .. height .. '" preserveAspectRatio="none" aria-hidden="true">'
     .. nightHtml(reading, list, x, base) .. table.concat(svg)
     .. (#line > 0 and ('<path class=area d="' .. path .. " L" .. px(x(n)) .. " " .. base .. " L" .. px(x(1)) .. " " .. base
-      .. ' Z" fill="#fff" fill-opacity="0.04"/><path class=line d="' .. path .. '" pathLength="1" fill="none" stroke="#fff"'
+      .. ' Z" fill="var(--text)" fill-opacity="0.04"/><path class=line d="' .. path .. '" pathLength="1" fill="none" stroke="var(--text)"'
       .. ' stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>') or "")
-    .. (first and ('<circle class=pulse cx="' .. px(first[1]) .. '" cy="' .. px(first[2]) .. '" r="4" fill="#fff"/><circle cx="'
-      .. px(first[1]) .. '" cy="' .. px(first[2]) .. '" r="4" fill="#fff"/>') or "")
+    .. (first and ('<circle class=pulse cx="' .. px(first[1]) .. '" cy="' .. px(first[2]) .. '" r="4" fill="var(--text)"/><circle cx="'
+      .. px(first[1]) .. '" cy="' .. px(first[2]) .. '" r="4" fill="var(--text)"/>') or "")
     .. "</svg>" .. table.concat(spans) .. "<div class=cursor hidden></div><div class=tip hidden></div></div></div>"
     .. "<script>window.omvHours = [" .. table.concat(readout, ",") .. "];</script>"
 end
 
 local STYLE = [[
   body { padding: 26px 30px 22px; display: block; }
-  .place { color: #bdbdbd; letter-spacing: 1px; font-size: 14px; margin-bottom: 14px;
+  .place { color: var(--secondary); letter-spacing: 1px; font-size: 14px; margin-bottom: 14px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .problem { color: #bdbdbd; padding: 10px 0; }
+  .problem { color: var(--secondary); padding: 10px 0; }
   .top { display: flex; align-items: flex-end; justify-content: space-between; }
   .now { display: flex; align-items: center; padding-bottom: 31px; }
   .now:only-child { padding-bottom: 0; }
@@ -404,34 +404,34 @@ local STYLE = [[
   .now .unit { font-size: 22px; align-self: flex-start; margin: 2px 0 0 2px; }
   .arc { width: 132px; text-align: center; }
   .arc svg { display: block; overflow: visible; }
-  .arc .ends { display: flex; justify-content: space-between; font-size: 12px; color: #bdbdbd; margin-top: 4px; }
-  .arc .until { font-size: 12px; color: #7a7a7a; letter-spacing: .5px; margin-top: 2px; }
-  .cond { margin-top: 12px; font-size: 13px; color: #7a7a7a; }
-  .cond .word { font-size: 17px; color: #fff; }
-  .details { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid #2a2a2a; margin-top: 18px; padding-top: 14px; }
-  .details .name { color: #7a7a7a; font-size: 12px; letter-spacing: 1px; margin-bottom: 5px; }
+  .arc .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--secondary); margin-top: 4px; }
+  .arc .until { font-size: 12px; color: var(--muted); letter-spacing: .5px; margin-top: 2px; }
+  .cond { margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .cond .word { font-size: 17px; color: var(--text); }
+  .details { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--fill); margin-top: 18px; padding-top: 14px; }
+  .details .name { color: var(--muted); font-size: 12px; letter-spacing: 1px; margin-bottom: 5px; }
   .details .value { font-size: 16px; white-space: nowrap; }
-  .details .level { font-size: 12px; color: #7a7a7a; letter-spacing: .5px; }
+  .details .level { font-size: 12px; color: var(--muted); letter-spacing: .5px; }
   .arrow { width: 12px; height: 12px; vertical-align: -1px; margin-left: 6px; }
   .summary { margin-top: 18px; font-size: 15px; }
-  .hours { border-top: 1px solid #2a2a2a; margin-top: 18px; padding-top: 14px; }
+  .hours { border-top: 1px solid var(--fill); margin-top: 18px; padding-top: 14px; }
   .curve { position: relative; outline: none; cursor: crosshair; }
   .curve svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .curve .lbl { position: absolute; transform: translate(-50%, -100%); font-size: 12px; white-space: nowrap; }
   .curve .sky { position: absolute; top: 0; transform: translateX(-50%); font-size: 18px; }
-  .curve .tm { position: absolute; bottom: 0; transform: translateX(-50%); color: #7a7a7a; font-size: 11px; }
-  .curve .rain { position: absolute; transform: translateX(-50%); font-size: 12px; color: #bdbdbd; letter-spacing: 1px; }
-  .cursor { position: absolute; top: 0; bottom: 30px; width: 1px; background: #bdbdbd; pointer-events: none; }
-  .tip { position: absolute; top: 36px; transform: translateX(-50%); background: #000; border: 1px solid #8d8d8d;
-    padding: 6px 9px; font-size: 12px; line-height: 1.5; color: #bdbdbd; white-space: nowrap; pointer-events: none; }
-  .tip b { color: #fff; font-weight: normal; }
-  .days { border-top: 1px solid #2a2a2a; margin-top: 18px; padding-top: 12px; display: grid; gap: 8px; }
+  .curve .tm { position: absolute; bottom: 0; transform: translateX(-50%); color: var(--muted); font-size: 11px; }
+  .curve .rain { position: absolute; transform: translateX(-50%); font-size: 12px; color: var(--secondary); letter-spacing: 1px; }
+  .cursor { position: absolute; top: 0; bottom: 30px; width: 1px; background: var(--secondary); pointer-events: none; }
+  .tip { position: absolute; top: 36px; transform: translateX(-50%); background: #000; border: 1px solid var(--border);
+    padding: 6px 9px; font-size: 12px; line-height: 1.5; color: var(--secondary); white-space: nowrap; pointer-events: none; }
+  .tip b { color: var(--text); font-weight: normal; }
+  .days { border-top: 1px solid var(--fill); margin-top: 18px; padding-top: 12px; display: grid; gap: 8px; }
   .day { display: grid; grid-template-columns: 110px 28px 40px 1fr 40px; gap: 10px; align-items: center; }
-  .day .name { color: #7a7a7a; font-size: 13px; letter-spacing: 1px; }
+  .day .name { color: var(--muted); font-size: 13px; letter-spacing: 1px; }
   .day .icon { font-size: 20px; }
-  .day .low { color: #7a7a7a; text-align: right; }
-  .range { height: 4px; background: #2a2a2a; border-radius: 2px; position: relative; }
-  .range i { position: absolute; top: 0; bottom: 0; background: #bdbdbd; border-radius: 2px; }
+  .day .low { color: var(--muted); text-align: right; }
+  .range { height: 4px; background: var(--fill); border-radius: 2px; position: relative; }
+  .range i { position: absolute; top: 0; bottom: 0; background: var(--secondary); border-radius: 2px; }
 
   @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
   @keyframes rise { from { opacity: 0; transform: var(--t0) translateY(6px); } }
@@ -504,12 +504,12 @@ local function arcHtml(reading)
   end
   return "<div class=arc>"
     .. '<svg viewBox="0 0 132 60" width="132" height="60" aria-hidden="true">'
-    .. '<line x1="0" x2="132" y1="' .. cy .. '" y2="' .. cy .. '" stroke="#2a2a2a"/>'
+    .. '<line x1="0" x2="132" y1="' .. cy .. '" y2="' .. cy .. '" stroke="var(--fill)"/>'
     .. '<path d="M ' .. (cx - r) .. " " .. cy .. " A " .. r .. " " .. r .. " 0 0 1 " .. (cx + r) .. " " .. cy
-    .. '" fill="none" stroke="#3a3a3a" stroke-width="1.5" stroke-dasharray="3 4"/>'
+    .. '" fill="none" stroke="var(--selected)" stroke-width="1.5" stroke-dasharray="3 4"/>'
     .. (day and ('<path class=line d="M ' .. (cx - r) .. " " .. cy .. " A " .. r .. " " .. r .. " 0 0 1 " .. px(sx) .. " " .. px(sy)
-      .. '" pathLength="1" fill="none" stroke="#bdbdbd" stroke-width="2"/>') or "")
-    .. '<circle class=fade cx="' .. px(day and sx or cx - r) .. '" cy="' .. px(day and sy or cy) .. '" r="5" fill="#fff"/></svg>'
+      .. '" pathLength="1" fill="none" stroke="var(--secondary)" stroke-width="2"/>') or "")
+    .. '<circle class=fade cx="' .. px(day and sx or cx - r) .. '" cy="' .. px(day and sy or cy) .. '" r="5" fill="var(--text)"/></svg>'
     .. "<div class=ends><span>" .. reading.sunrise .. "</span><span>" .. reading.sunset .. "</span></div>"
     .. "<div class=until>" .. untilText .. "</div></div>"
 end
